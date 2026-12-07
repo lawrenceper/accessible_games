@@ -22,14 +22,18 @@ espeak-NG
 ``` Python
 import accessible_games
 
-accessible_games.load() # Loacd pygame
-my_sound = accessible_games.player("my_sound.wav") # Load a sound for easy playback later
-accessible_games.speak("Press any key to play the sound.") # Speak a string using espeak-ng.
-accessible_games.input() # Wait for single-character input.
-my_sound.play() # Play the loaded sound stored in my_sound.
-accessible_games.pause(5) # Pauses execution / runtime of the game without freezing it.
-my_sound.stop() # Stops playback of the my_sound sound.
-accessible_games.exit() # quits pygame.
+accessible_games.load()  # Loacd pygame
+my_sound = accessible_games.player(
+    "my_sound.wav"
+)  # Load a sound for easy playback later
+accessible_games.speak(
+    "Press any key to play the sound."
+)  # Speak a string using espeak-ng.
+accessible_games.input()  # Wait for single-character input.
+my_sound.play()  # Play the loaded sound stored in my_sound.
+accessible_games.pause(5)  # Pauses execution / runtime of the game without freezing it.
+my_sound.stop()  # Stops playback of the my_sound sound.
+accessible_games.exit()  # quits pygame.
 ```
 
 

@@ -42,11 +42,11 @@ class Speaker:
         self.engine.connect("finished-utterance", self._on_finished)
         self.engine.connect("error", self._on_error)
 
-        self.current_name = None      # what the events say is talking
-        self.pending = 0              # sentences said but not finished yet
-        self.events_working = False   # becomes True after the first finish
-        self.estimated_end = 0.0      # when the word-count guess says we're done
-        self.finished_log = []        # (name, completed) pairs, newest last
+        self.current_name = None  # what the events say is talking
+        self.pending = 0  # sentences said but not finished yet
+        self.events_working = False  # becomes True after the first finish
+        self.estimated_end = 0.0  # when the word-count guess says we're done
+        self.finished_log = []  # (name, completed) pairs, newest last
 
         self.engine.startLoop(False)  # False: we pump it ourselves
 
