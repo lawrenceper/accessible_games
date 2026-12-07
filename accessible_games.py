@@ -32,20 +32,21 @@ Example usage:
     accessible_games.exit()
 """
 
-
-
 import os
+import shutil
+import subprocess
+import sys
+
 # following line is no longer needed, because this time I'm building a self voicing app. But I'm keeping them here just in case I need to quickly make a new terminal based pygame app, or for quick reference later.
 # os.environ["SDL_VIDEODRIVER"] = "dummy"  # Prevent graphical window
 import time
+
 import pygame
-import subprocess
-import shutil
-import sys
 
 # Variables
 _initialized = False
-_process = None # Used by espeak-ng.
+_process = None  # Used by espeak-ng.
+
 
 def load(channels=16):
     """
@@ -68,6 +69,7 @@ def load(channels=16):
     pygame.mixer.set_num_channels(channels)
     _initialized = True
 
+
 def exit():
     """
     Shuts down pygame mixer and frees audio resources.
@@ -82,8 +84,9 @@ def exit():
     pygame.quit()
     _initialized = False
 
+
 def get_working_path(relative_path):
-    """ Get absolute path to resource, works for dev and for PyInstaller """
+    """Get absolute path to resource, works for dev and for PyInstaller"""
     try:
         # PyInstaller creates a temp folder and stores path in _MEIPASS
         base_path = sys._MEIPASS
@@ -91,10 +94,11 @@ def get_working_path(relative_path):
         base_path = os.path.abspath(".")
     return os.path.join(base_path, relative_path)
 
+
 def speak(text):
-    """ Speaks with the Espeak-NG package.
+    """Speaks with the Espeak-NG package.
     Espeak-NG is a required component of this software, and it can't be included in the installed binary.
-    
+
     Args:
         text: The text to speak to
     returns:
@@ -106,15 +110,18 @@ def speak(text):
     if command_path == None:
         return False
     else:
-        try: # try to terminate speech**before*starting speech again. Needed so that old speech is stopped before speaking, otherwise speech will overlap.
+        try:  # try to terminate speech**before*starting speech again. Needed so that old speech is stopped before speaking, otherwise speech will overlap.
             _process.terminate()
         except:
-            print("No process to terminate") # rather than raise an exception here, we want to gracefully move on with the game in case the process has already been terminated, meaning that it's done speaking.
+            print(
+                "No process to terminate"
+            )  # rather than raise an exception here, we want to gracefully move on with the game in case the process has already been terminated, meaning that it's done speaking.
         _process = subprocess.Popen([command_path, "-s = 200", text])
         return True
 
+
 def pause(seconds, update_callback=None):
-    """ A function that's almost like time.sleep() but doesn't cause the game to hang."""
+    """A function that's almost like time.sleep() but doesn't cause the game to hang."""
     start = time.time()
     clock = pygame.time.Clock()
 
@@ -220,13 +227,13 @@ class Player:
 
         Args:
             percentage (float): Volume as a percentage, where 100 is the original volume.
-            
+
         Raises:
             ValueError: If the percentage is not between 0 and 100.
         """
         if not (0 <= percentage <= 100):
             raise ValueError("Percentage must be between 0 and 100.")
-        
+
         # Set the volume by scaling the percentage to a 0.0 to 1.0 range
         self.sound.set_volume(percentage / 100.0)
 
