@@ -1,0 +1,50 @@
+# Runs the tests on Windows, macOS and Linux every time code is pushed,
+# on the oldest and newest Python versions Soundstage Games supports.
+# Nothing here makes sound: the tests are headless, and the speech
+# check only starts each computer's speech driver silently.
+
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# A newer push cancels an older run that's still going.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.14"
+      - run: uv sync --locked
+      - run: uv run ruff check src tests examples tools
+      - run: uv run ruff format --check src tests examples tools
+
+  test:
+    name: Tests on ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # Keep testing the other systems even if one fails, so a single
+      # run shows everything that's broken.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.11", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run pytest -v
+      - name: Silent speech driver check
+        run: uv run python tools/check_speech_driver.py

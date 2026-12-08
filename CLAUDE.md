@@ -64,6 +64,10 @@ Still open from phase one: the caption view, F1 help, F2 where am I, F3 mute, th
 
 Phase two comes next: the Mixer (WAV and NumPy sources, handles, buses, panning), then the Sound Kit's Synth, sound registry with dotted names and variants, the .npz sound cache, and built-in ui sounds. NumPy and SciPy get added as dependencies then.
 
+## Continuous testing on GitHub
+
+.github/workflows/tests.yml runs on every push: a lint job (ruff check and ruff format --check), then the tests on Windows, macOS and Ubuntu with Python 3.11 and 3.14, plus tools/check_speech_driver.py, which silently starts pyttsx3 and its external loop on Windows and macOS (it only reports on Linux, since CI has no speech-dispatcher). Lawrence has no Windows computer, so this is the main Windows check. Check runs with gh run list and gh run view. Hearing speech on Windows would need a Windows virtual machine, which is a later step.
+
 ## Testing on the Raspberry Pi
 
 Lawrence's Pi is reachable with ssh ts_ubuntupi over Tailscale, with key login, so no password is needed. It runs Ubuntu 26.04 on ARM (aarch64) with Python 3.14, uv at ~/.local/bin/uv, and speech-dispatcher. The git clone lives at ~/accessible_game on the Pi: pull there after commits, then run uv sync and uv run pytest. To try uncommitted work, rsync the project into ~/soundstage_trial on the Pi instead, skipping .venv, .git and caches, so the git clone stays clean. Anything that speaks or plays sound on the Pi needs Lawrence listening there to judge it.
