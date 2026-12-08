@@ -17,5 +17,6 @@ __version__ = version("soundstage-games")
 from .app import App
 from .keys import KeyEvent
 from .screens import Screen
+from .synth import Synth
 
-__all__ = ["App", "KeyEvent", "Screen"]
+__all__ = ["App", "KeyEvent", "Screen", "Synth"]
