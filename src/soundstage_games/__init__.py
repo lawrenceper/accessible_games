@@ -1,0 +1,12 @@
+"""
+Soundstage Games: a framework for building self-voicing, accessible audio games.
+
+Games built on Soundstage Games never import pygame. The framework owns the
+window, the event loop, keyboard input, speech, focus and audio, so a game
+only writes accessible objects, menus, dialogs, game logic and sounds.
+
+This package is in its earliest stage. See soundstage-games-design.md in the
+repository for the full plan.
+"""
+
+__version__ = "0.1.0"

@@ -1,63 +1,47 @@
-# accessible_game: the most accessible and easy way to build self-voicing games for the blind and visually impaired
+# Soundstage Games
 
+A framework for building self-voicing, accessible audio games in Python, for blind and visually impaired players and anyone who games by ear.
 
-## Why this exists?
+Status: early construction. The old accessible_games module, which used espeak-ng directly, has been retired. Soundstage Games is being rebuilt from the ground up following the plan in [soundstage-games-design.md](soundstage-games-design.md). Nothing here is ready for games to use yet.
 
-Currently, it is quite difficult to find self-voicing Games that are fully open-source. Most games rely on the older BGT framework, which is now quite old and may not run well on future Windows versions. Occasionally, Games are specifically written for one platform, and that's more commonly windows. In other cases, developers have to write their own library to make it easy to develop a game, sometimes utilizing Standard gaming libraries.
+## Why this exists
 
-It is my hope that this Python module facilitate easy creation and development of games by the open-source community. This includes individual developers, including the visually impaired, hobbyists, and developers from around the world to build amazing, open-source games for the blind. This way, a more wide range of games Will be available to visually impaired players on unique operating systems like Linux.
+It's hard to find self-voicing games that are fully open source. Many audio games still rely on the BGT framework, which is old and may not keep running on future versions of Windows. Other games only run on one platform, or their developers had to write their own helper library from scratch.
+
+Soundstage Games aims to fix that. One shared Python package handles the window, the event loop, keyboard input, speech, focus and audio, so game authors never have to touch pygame. They write menus, dialogs, game logic and sounds, and the framework makes it all speak, sound good, and behave the same way in every game. The hope is that hobbyists, blind and visually impaired developers, and developers anywhere can build great open-source audio games that run on macOS, Windows and Linux.
 
 ## Requirements
 
-Pygame: install with `pip install pygame`
+Python 3.11 or newer.
 
-espeak-NG
+Soundstage Games uses pygame-ce for the window, keyboard and audio, and pyttsx3 for speech. Both install automatically with the package.
 
-- Windows users: Download the espeak-ng package from [here](https://github.com/espeak-ng/espeak-ng/).
-- Mac users, you can install espeak-ng with Homebrew: ` brew install espeak-ng`
-- Linux users, it's sometimes included by default in your distribution, but if not, try searching and installing through your package manager.
+pyttsx3 speaks with your system's built-in voices on macOS and Windows. On Linux it uses espeak-ng, so install espeak-ng through your package manager if it isn't there already.
 
-## Usage
+## Working on the framework
 
-``` Python
-import accessible_games
+This project uses [uv](https://docs.astral.sh/uv/). From the repository folder, install everything with:
 
-accessible_games.load()  # Loacd pygame
-my_sound = accessible_games.player(
-    "my_sound.wav"
-)  # Load a sound for easy playback later
-accessible_games.speak(
-    "Press any key to play the sound."
-)  # Speak a string using espeak-ng.
-accessible_games.input()  # Wait for single-character input.
-my_sound.play()  # Play the loaded sound stored in my_sound.
-accessible_games.pause(5)  # Pauses execution / runtime of the game without freezing it.
-my_sound.stop()  # Stops playback of the my_sound sound.
-accessible_games.exit()  # quits pygame.
+```bash
+uv sync
 ```
 
+Run the tests with:
 
-The above code snippet shows usage of the module with explanatory comments.
+```bash
+uv run pytest
+```
 
-There are five main functions, load, exit, input, pause, and speak.
+The speech event tester speaks every key you press, which helps check how pyttsx3 behaves on your computer:
 
-- load() loads pygame , and initializes it with the screen.
-- exit() unloads the pygame module.
-- input(): provides a way to receive input from the keyboard inside the pygame window. It returns a string containing the character the user has typed. Currently, input() support Single character input,, not multi character input.
-- pause(): causes the game to briefly pause execution of game events. It works very similar to time.sleep() but without freezing the game. It's useful for adding dramatic pauses to the game, or to add a short pause to allow speech to finish.
-- speak(): uses espeak-ng to speak a given string of text. If something is already speaking,, it will stop speaking before speaking the new string of text.
+```bash
+uv run python speech_event_test.py
+```
 
-There is one class, Player, which allows Game developers to add sounds to their game. Three methods are implemented in the class, play, pause, and stop, for controlling the playback of audio, making it incredibly simple to develop Games with sound.
+## License
 
-
-It's recommended to copy the accessible_games.py into your project directory for now. This project is not yet available on pip.
-
-## To do:
-
-- Add the capability of multi-editing
-- Add more robust documentation for game developers
-- add the ability to change volume in pan of the currently playing sound.
+Soundstage Games is released under the MIT License. See [LICENSE](LICENSE). Each game built on it can choose its own license.
 
 ## Contributing
 
-Please feel free to contribute to this code you wish, it's open-source. Contributors are welcome!
+Contributions are welcome! Have a read through the design document first, since it explains how the pieces fit together.
