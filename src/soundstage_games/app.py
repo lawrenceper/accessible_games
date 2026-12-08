@@ -1,0 +1,195 @@
+"""
+The App: the Engine that runs every Soundstage game.
+
+The App owns pygame. It opens the window, runs the main loop, turns
+pygame's key presses into framework KeyEvents, hands them to the screen
+on top of the stack, pumps speech once per frame, and shuts everything
+down cleanly. Nothing above this layer ever touches pygame.
+
+A whole game's startup can be this short:
+
+    app = App("Dice Game", artist="Lawrence", copyright="2026 Lawrence",
+              license="MIT")
+    app.run(MainMenu())
+
+Headless mode, for tests: App(..., headless=True) uses SDL's dummy
+video driver and a silent RecordingSpeaker. Tests can then call
+press("down") to simulate keys and read app.speaker.history to check
+exactly what a player would hear, with no window and no sound.
+"""
+
+import os
+
+import pygame
+
+from .keys import KeyEvent, translate
+from .speech import Pyttsx3Speaker, RecordingSpeaker
+
+WINDOW_SIZE = (640, 480)
+
+
+class App:
+    def __init__(
+        self,
+        title,
+        artist="",
+        copyright="",
+        license="",
+        speaker=None,
+        headless=False,
+        fps=60,
+    ):
+        """
+        title, artist, copyright and license describe the game, which
+        has its own license separate from the framework's.
+
+        speaker can be any Speaker. If left out, it's a Pyttsx3Speaker,
+        or a RecordingSpeaker in headless mode.
+        """
+
+        self.title = title
+        self.artist = artist
+        self.copyright = copyright
+        self.license = license
+        self.headless = headless
+        self.fps = fps
+
+        if speaker is None:
+            speaker = RecordingSpeaker() if headless else None
+        self._speaker = speaker
+
+        self.screens = []
+        self.running = False
+        self._started = False
+        self._clock = None
+
+    # ---------- the screen stack ----------
+
+    @property
+    def top(self):
+        """The screen on top of the stack, or None if it's empty."""
+        return self.screens[-1] if self.screens else None
+
+    def push(self, screen):
+        """Put a screen on top and announce it."""
+        screen.app = self
+        self.screens.append(screen)
+        screen.on_pushed()
+        screen.announce()
+
+    def pop(self):
+        """
+        Take the top screen off and re-announce the one underneath.
+        Popping the last screen ends the game.
+        """
+
+        if not self.screens:
+            return None
+
+        screen = self.screens.pop()
+        screen.on_popped()
+        if self.top is None:
+            self.quit()
+        else:
+            self.top.announce()
+        return screen
+
+    # ---------- speech ----------
+
+    @property
+    def speaker(self):
+        # pyttsx3 starts lazily, after the window exists, because on
+        # macOS it's happiest starting once pygame is up.
+        if self._speaker is None:
+            self._speaker = Pyttsx3Speaker()
+        return self._speaker
+
+    # ---------- keys ----------
+
+    def press(self, key, text="", **modifiers):
+        """
+        Simulate a key press, as if the player typed it. Mostly for
+        tests, like app.press("down") or app.press("s", control=True).
+        """
+
+        self.handle_key(KeyEvent(key, text, **modifiers))
+
+    def handle_key(self, event):
+        """
+        Send a KeyEvent through the framework.
+
+        Control on its own silences speech from anywhere, like a real
+        screen reader. Everything else goes to the top screen.
+        """
+
+        if event.key == "control":
+            self.speaker.silence()
+            return
+        if self.top is not None:
+            self.top.handle_key(event)
+
+    # ---------- running ----------
+
+    def start(self):
+        """Open the window and get pygame ready. run() calls this for you."""
+        if self._started:
+            return
+
+        if self.headless:
+            os.environ["SDL_VIDEODRIVER"] = "dummy"
+            os.environ["SDL_AUDIODRIVER"] = "dummy"
+
+        # Only the display for now. The mixer arrives in phase two.
+        pygame.display.init()
+        pygame.display.set_mode(WINDOW_SIZE)
+        pygame.display.set_caption(self.title)
+        self._clock = pygame.time.Clock()
+        self._started = True
+        self.running = True
+
+    def step(self, seconds):
+        """
+        Run one frame: read pygame events, pump speech, and update the
+        top screen. Tests can call this directly to move time forward.
+        """
+
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                self.quit()
+            elif event.type == pygame.KEYDOWN:
+                key_event = translate(event.key, event.mod, event.unicode)
+                if key_event is not None:
+                    self.handle_key(key_event)
+
+        self.speaker.pump()
+        if self.top is not None:
+            self.top.update(seconds)
+
+    def run(self, first_screen=None):
+        """
+        Start the game and keep it going until it quits. If a first
+        screen is given, it's pushed and announced right away.
+        """
+
+        self.start()
+        try:
+            if first_screen is not None:
+                self.push(first_screen)
+            while self.running:
+                seconds = self._clock.tick(self.fps) / 1000
+                self.step(seconds)
+        finally:
+            self.shutdown()
+
+    def quit(self):
+        """Ask the main loop to stop after this frame."""
+        self.running = False
+
+    def shutdown(self):
+        """Stop speech and close pygame. Safe to call more than once."""
+        if self._speaker is not None:
+            self._speaker.shutdown()
+        if self._started:
+            pygame.quit()
+            self._started = False
+        self.running = False

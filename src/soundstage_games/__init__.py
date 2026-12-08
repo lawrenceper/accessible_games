@@ -13,3 +13,9 @@ from importlib.metadata import version
 
 # pyproject.toml is the one place the version is written down.
 __version__ = version("soundstage-games")
+
+from .app import App
+from .keys import KeyEvent
+from .screens import Screen
+
+__all__ = ["App", "KeyEvent", "Screen"]

@@ -1,0 +1,122 @@
+"""Tests for the App engine and the screen stack, all headless."""
+
+import pygame
+import pytest
+
+from soundstage_games import App, Screen
+
+
+class CountingScreen(Screen):
+    """A screen that speaks a number and changes it with up and down."""
+
+    def __init__(self, title="Counter"):
+        super().__init__(title)
+        self.count = 0
+        self.seconds = 0.0
+
+    def handle_key(self, event):
+        if event.key in ("up", "down"):
+            self.count += 1 if event.key == "up" else -1
+            self.speak(str(self.count))
+            return True
+        return super().handle_key(event)
+
+    def update(self, seconds):
+        self.seconds += seconds
+
+
+@pytest.fixture
+def app():
+    game = App("Test Game", artist="Tester", headless=True)
+    yield game
+    game.shutdown()
+
+
+def test_game_info_is_kept(app):
+    assert app.title == "Test Game"
+    assert app.artist == "Tester"
+
+
+def test_pushing_a_screen_speaks_its_title(app):
+    app.push(Screen("Main menu"))
+    assert app.speaker.history == ["Main menu"]
+
+
+def test_only_the_top_screen_hears_keys(app):
+    bottom = CountingScreen("Bottom")
+    top = CountingScreen("Top")
+    app.push(bottom)
+    app.push(top)
+    app.press("up")
+    assert top.count == 1
+    assert bottom.count == 0
+
+
+def test_escape_pops_and_reannounces_the_screen_underneath(app):
+    app.push(Screen("Main menu"))
+    app.push(Screen("Options"))
+    app.press("escape")
+    assert [screen.title for screen in app.screens] == ["Main menu"]
+    assert app.speaker.last == "Main menu"
+
+
+def test_escape_on_the_last_screen_does_nothing(app):
+    app.push(Screen("Main menu"))
+    app.running = True
+    app.press("escape")
+    assert len(app.screens) == 1
+    assert app.running
+
+
+def test_popping_the_last_screen_quits(app):
+    app.push(Screen("Main menu"))
+    app.running = True
+    app.pop()
+    assert not app.running
+
+
+def test_control_silences_speech(app):
+    app.push(Screen("Main menu"))
+    before = app.speaker.silence_count
+    app.press("control")
+    assert app.speaker.silence_count == before + 1
+
+
+def test_new_speech_interrupts_old_speech(app):
+    app.push(CountingScreen())
+    before = app.speaker.silence_count
+    app.press("down")
+    app.press("down")
+    assert app.speaker.history[-2:] == ["-1", "-2"]
+    assert app.speaker.silence_count == before + 2
+
+
+def test_step_reads_real_pygame_key_events(app):
+    app.start()
+    screen = CountingScreen()
+    app.push(screen)
+
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_UP, mod=0, unicode=""))
+    app.step(0.016)
+
+    assert screen.count == 1
+    assert app.speaker.last == "1"
+    assert screen.seconds == pytest.approx(0.016)
+
+
+def test_window_close_quits(app):
+    app.start()
+    app.push(Screen("Main menu"))
+    pygame.event.post(pygame.event.Event(pygame.QUIT))
+    app.step(0.016)
+    assert not app.running
+
+
+def test_run_pushes_the_first_screen_and_shuts_down(app):
+    class QuitAtOnce(Screen):
+        def update(self, seconds):
+            self.app.quit()
+
+    app.run(QuitAtOnce("Quick game"))
+    assert app.speaker.history == ["Quick game"]
+    assert not pygame.display.get_init()
