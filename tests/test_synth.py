@@ -24,9 +24,7 @@ def test_sample_rate_sets_the_length(synth):
 
 def test_same_seed_gives_identical_noise(synth):
     assert np.array_equal(synth.noise(0.2, seed=7), synth.noise(0.2, seed=7))
-    assert np.array_equal(
-        Synth().noise(0.2, seed=7), Synth().noise(0.2, seed=7)
-    )
+    assert np.array_equal(Synth().noise(0.2, seed=7), Synth().noise(0.2, seed=7))
 
 
 def test_different_seeds_give_different_noise(synth):

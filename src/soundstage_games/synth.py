@@ -102,7 +102,10 @@ class Synth:
         """
 
         sos = signal.butter(
-            order, self._safe_cutoff(cutoff), btype=kind, fs=self.sample_rate,
+            order,
+            self._safe_cutoff(cutoff),
+            btype=kind,
+            fs=self.sample_rate,
             output="sos",
         )
         return signal.sosfilt(sos, wave, axis=0)

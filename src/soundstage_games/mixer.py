@@ -134,9 +134,7 @@ class Handle:
         if self._channel is None:
             return False
         try:
-            return (
-                self._channel.get_busy() and self._channel.get_sound() is self._sound
-            )
+            return self._channel.get_busy() and self._channel.get_sound() is self._sound
         except pygame.error:
             return False
 
@@ -204,9 +202,7 @@ class Mixer:
         try:
             # allowedchanges=0 makes SDL give us exactly this format,
             # converting for the sound card itself if it has to.
-            pygame.mixer.init(
-                self.sample_rate, -16, 2, 512, allowedchanges=0
-            )
+            pygame.mixer.init(self.sample_rate, -16, 2, 512, allowedchanges=0)
             pygame.mixer.set_num_channels(self.channels)
         except pygame.error as error:
             print(f"Soundstage: no sound, the mixer couldn't start ({error})")
@@ -266,8 +262,7 @@ class Mixer:
 
     # ---------- playing ----------
 
-    def play(self, name, bus="effects", volume=1.0, pan=0.0, loop=False,
-             fade_in=0.0):
+    def play(self, name, bus="effects", volume=1.0, pan=0.0, loop=False, fade_in=0.0):
         """
         Play a loaded sound and return its Handle.
 
