@@ -1,5 +1,7 @@
 """Tests for the Speaker classes."""
 
+import os
+
 from soundstage_games import speech
 from soundstage_games.speech import (
     HISTORY_LIMIT,
@@ -397,9 +399,9 @@ def test_socket_path_follows_speechd_address(monkeypatch):
 def test_socket_path_uses_runtime_folder(monkeypatch):
     monkeypatch.delenv("SPEECHD_ADDRESS", raising=False)
     monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1000")
-    assert speech.speechd_socket_path() == (
-        "/run/user/1000/speech-dispatcher/speechd.sock"
-    )
+    # os.path.join, so the expected path uses this computer's slashes.
+    expected = os.path.join("/run/user/1000", "speech-dispatcher", "speechd.sock")
+    assert speech.speechd_socket_path() == expected
 
 
 def test_default_speaker_uses_dispatcher_on_linux(monkeypatch):

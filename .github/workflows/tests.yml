@@ -47,4 +47,6 @@ jobs:
       - run: uv sync --locked
       - run: uv run pytest -v
       - name: Silent speech driver check
+        # Runs even if a test failed, so its report is never skipped.
+        if: success() || failure()
         run: uv run python tools/check_speech_driver.py
