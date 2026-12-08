@@ -6,13 +6,13 @@ Lawrence is completely blind and uses a screen reader. Every feature has to work
 
 ## Rules for framework and game code
 
-Games never import pygame. Only the Engine layer (app.py and keys.py) touches pygame. If a game would need pygame, that's a gap in the framework to fill.
+Games never import pygame. Only the Engine layer (app.py, keys.py and mixer.py) touches pygame. If a game would need pygame, that's a gap in the framework to fill.
 
 Speech goes through a Speaker, never straight to pyttsx3 or speech-dispatcher. speak(text) interrupts by default, and interrupt=False queues.
 
 Keys reach screens as KeyEvents with plain names like "up", "enter", "page down", "f1", letters and digits, never pygame codes.
 
-Every feature gets headless tests: App(..., headless=True) uses SDL's dummy driver and a RecordingSpeaker, app.press("down") simulates keys, and app.speaker.history holds what a player would hear.
+Every feature gets headless tests: App(..., headless=True) uses SDL's dummy driver and a RecordingSpeaker, app.press("down") simulates keys, and app.speaker.history holds what a player would hear, and app.mixer.history lists every sound played by name.
 
 Speech errors must never crash a game. Broad exception catches in speech.py are on purpose and marked with noqa comments.
 
@@ -36,6 +36,10 @@ uv run ruff check src tests examples tools
 uv run python examples/stack_demo.py
 ```
 
+```bash
+uv run python examples/sound_demo.py
+```
+
 The project runs on Python 3.14 locally but supports 3.11 and newer, for the Raspberry Pi. The version number lives only in pyproject.toml; the package reads it from installed metadata.
 
 ## Committing
@@ -56,13 +60,23 @@ src/soundstage_games/screens.py has Screen: pushing speaks its title through ann
 
 examples/stack_demo.py is a tiny game with rooms, using no pygame. Lawrence tested it out loud on macOS and speech and interrupts work well.
 
+Phase two so far (December 8, 2026), with NumPy and SciPy now dependencies:
+
+src/soundstage_games/synth.py has Synth, which knows its sample rate (44,100 by default) and holds the running game's building blocks as methods: length and time, seeded noise, tone with optional harmonics, Butterworth filter plus lowpass, highpass and bandpass (cutoffs too high for the sample rate are nudged under half of it instead of crashing), envelope (attack then exponential decay), swell, sweep with a curve, bell (sine plus a 2.76 times overtone), stereo, centre, spread with a width, place (a wave at a time offset in silence), loop (crossfades extra tail into the start for click-free loops), reverb (convolution with a fading noise burst, which makes the result longer by the tail), and finish (normalize to a peak, 4 millisecond fades, float32). The same seed always gives identical output, and tests check it.
+
+src/soundstage_games/mixer.py has Mixer, Handle, pan_volumes (equal-power panning from the running game), to_stereo_int16 and resample (SciPy's resample_poly). Mixer.load takes a name and either a WAV path (pygame converts it) or a NumPy array, mono or stereo, float or int16, at any sample rate, resampled to the mixer's. Sounds loaded before the mixer starts are prepared when it does. play(name, bus, volume, pan, loop, fade_in) returns a Handle with stop(fade_out), volume, pan, loop, levels (the left and right volumes last sent) and is_playing, which checks the channel still holds its own sound since pygame reuses channels. Buses are ui, effects, ambience and music, and set_bus_volume changes playing sounds too. pygame.mixer starts in 16-bit stereo with allowedchanges=0, so the rate is exactly what was asked. Every play is logged in history (capped at 200) even with no sound device, in which case the Mixer prints a note and stays quiet instead of crashing. pygame's Channel.get_volume doesn't report stereo levels, which is why Handle keeps its own levels for tests.
+
+App now takes sample_rate, owns app.mixer and app.synth (matching rates), starts the mixer in start() and shuts it down in shutdown(). Headless mode uses SDL's dummy audio driver, so the real Mixer runs in tests.
+
+examples/sound_demo.py plays the running game's menu blips, a bell, a falling whistle, a knock with reverb, and a looping wind that the arrows pan and the ambience bus turns up and down.
+
 tools/speech_event_demo.py is the standalone pyttsx3 event tester from the phase one learning item. Speech interrupts cleanly on macOS.
 
 ## What's next
 
 Still open from phase one: the caption view, F1 help, F2 where am I, F3 mute, the settings key (primary plus comma), settings.json in ~/.soundstage, and possibly key repeat for held arrows (not decided yet). Several of these lean on later phases.
 
-Phase two comes next: the Mixer (WAV and NumPy sources, handles, buses, panning), then the Sound Kit's Synth, sound registry with dotted names and variants, the .npz sound cache, and built-in ui sounds. NumPy and SciPy get added as dependencies then.
+Phase two continues, in this order agreed with Lawrence: the sound registry (dotted names, captions, descriptions, buses, volumes, no-repeat variants, game overrides of built-ins), then the .npz sound cache in ~/.soundstage keyed by a hash of recipe, seed and sample rate, then built-in ui sounds starting from the running game's menu blips and tuned by Lawrence's ear. Lawrence still needs to listen to examples/sound_demo.py on macOS and the Pi.
 
 ## Continuous testing on GitHub
 

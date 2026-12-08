@@ -16,6 +16,11 @@ Headless mode, for tests: App(..., headless=True) uses SDL's dummy
 video driver and a silent RecordingSpeaker. Tests can then call
 press("down") to simulate keys and read app.speaker.history to check
 exactly what a player would hear, with no window and no sound.
+SDL's dummy audio driver stands in for a sound card, so app.mixer still
+works, and app.mixer.history lists every sound played by name.
+
+The App also owns the Mixer and a Synth that matches its sample rate,
+so games make sounds with app.synth and play them with app.mixer.
 """
 
 import os
@@ -23,7 +28,9 @@ import os
 import pygame
 
 from .keys import KeyEvent, translate
+from .mixer import DEFAULT_SAMPLE_RATE, Mixer
 from .speech import RecordingSpeaker, default_speaker
+from .synth import Synth
 
 WINDOW_SIZE = (640, 480)
 
@@ -38,6 +45,7 @@ class App:
         speaker=None,
         headless=False,
         fps=60,
+        sample_rate=DEFAULT_SAMPLE_RATE,
     ):
         """
         title, artist, copyright and license describe the game, which
@@ -45,6 +53,8 @@ class App:
 
         speaker can be any Speaker. If left out, it's default_speaker(),
         or a RecordingSpeaker in headless mode.
+
+        sample_rate is how many samples a second the Mixer and Synth use.
         """
 
         self.title = title
@@ -57,6 +67,8 @@ class App:
         if speaker is None:
             speaker = RecordingSpeaker() if headless else None
         self._speaker = speaker
+        self.mixer = Mixer(sample_rate)
+        self.synth = Synth(sample_rate)
 
         self.screens = []
         self.running = False
@@ -139,10 +151,10 @@ class App:
             os.environ["SDL_VIDEODRIVER"] = "dummy"
             os.environ["SDL_AUDIODRIVER"] = "dummy"
 
-        # Only the display for now. The mixer arrives in phase two.
         pygame.display.init()
         pygame.display.set_mode(WINDOW_SIZE)
         pygame.display.set_caption(self.title)
+        self.mixer.start()
         self._clock = pygame.time.Clock()
         self._started = True
         self.running = True
@@ -186,7 +198,8 @@ class App:
         self.running = False
 
     def shutdown(self):
-        """Stop speech and close pygame. Safe to call more than once."""
+        """Stop speech and sound and close pygame. Safe to call more than once."""
+        self.mixer.shutdown()
         if self._speaker is not None:
             self._speaker.shutdown()
         if self._started:
