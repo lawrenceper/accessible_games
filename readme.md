@@ -38,6 +38,12 @@ The speech event tester speaks every key you press, which helps check how pyttsx
 uv run python tools/speech_event_demo.py
 ```
 
+The screen stack demo is a tiny game built on the framework. Arrow through some rooms, press Enter to go in, and Escape to come back:
+
+```bash
+uv run python examples/stack_demo.py
+```
+
 ## License
 
 Soundstage Games is released under the MIT License. See [LICENSE](LICENSE). Each game built on it can choose its own license.
