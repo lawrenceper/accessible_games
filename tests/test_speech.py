@@ -1,6 +1,12 @@
 """Tests for the Speaker classes."""
 
-from soundstage_games.speech import HISTORY_LIMIT, Pyttsx3Speaker, RecordingSpeaker
+from soundstage_games import speech
+from soundstage_games.speech import (
+    HISTORY_LIMIT,
+    Pyttsx3Speaker,
+    RecordingSpeaker,
+    SpeechDispatcherSpeaker,
+)
 
 
 class FakeClock:
@@ -180,3 +186,229 @@ def test_shutdown_ends_the_loop():
     speaker, engine, _ = make_speaker()
     speaker.shutdown()
     assert engine.calls[-1] == ("endLoop",)
+
+
+# ---------- SpeechDispatcherSpeaker, with a fake speech-dispatcher ----------
+
+
+class FakeDispatcher:
+    """
+    Pretends to be speech-dispatcher's socket. It understands just
+    enough SSIP to answer commands, receive SPEAK text, and send events.
+    """
+
+    def __init__(self):
+        self.inbox = b""
+        self.outbox = b""
+        self.commands = []
+        self.messages = []  # (id, text) for everything spoken
+        self.receiving = False
+        self.lines = []
+        self.next_id = 1
+        self.hung_up = False
+
+    # what the speaker calls
+
+    def settimeout(self, seconds):
+        pass
+
+    def sendall(self, data):
+        self.inbox += data
+        while b"\r\n" in self.inbox:
+            raw, self.inbox = self.inbox.split(b"\r\n", 1)
+            self._line(raw.decode("utf-8"))
+
+    def recv(self, size):
+        if self.hung_up:
+            return b""
+        if not self.outbox:
+            raise BlockingIOError
+        data, self.outbox = self.outbox[:size], self.outbox[size:]
+        return data
+
+    def close(self):
+        pass
+
+    # what tests call
+
+    def end(self, message_id):
+        self._reply(f"702-{message_id}", "702-1", "702 END")
+
+    def spoken(self):
+        return [text for _, text in self.messages]
+
+    # inside the fake
+
+    def _line(self, line):
+        if self.receiving:
+            if line == ".":
+                self.receiving = False
+                message_id = self.next_id
+                self.next_id += 1
+                self.messages.append((message_id, "\n".join(self.lines)))
+                self._reply(f"225-{message_id}", "225 OK MESSAGE QUEUED")
+            else:
+                self.lines.append(line[1:] if line.startswith("..") else line)
+            return
+
+        self.commands.append(line)
+        if line == "SPEAK":
+            self.receiving = True
+            self.lines = []
+            self._reply("230 OK RECEIVING DATA")
+        elif line.startswith("CANCEL"):
+            self._reply("210 OK CANCELED")
+        elif line == "QUIT":
+            self._reply("231 HAPPY HACKING")
+        else:
+            self._reply("208 OK")
+
+    def _reply(self, *lines):
+        self.outbox += "".join(line + "\r\n" for line in lines).encode("utf-8")
+
+
+def make_dispatcher():
+    server = FakeDispatcher()
+    clock = FakeClock()
+    speaker = SpeechDispatcherSpeaker(
+        socket_path="fake.sock", connect=lambda path: server, clock=clock
+    )
+    return speaker, server, clock
+
+
+def test_dispatcher_introduces_itself_and_asks_for_events():
+    _, server, _ = make_dispatcher()
+    assert server.commands[0].startswith("SET self CLIENT_NAME ")
+    assert server.commands[0].endswith(":soundstage:main")
+    assert "SET self NOTIFICATION end on" in server.commands
+    assert "SET self NOTIFICATION cancel on" in server.commands
+
+
+def test_dispatcher_cancels_then_speaks():
+    speaker, server, _ = make_dispatcher()
+    speaker.speak("Hello")
+    assert server.commands[-2:] == ["CANCEL self", "SPEAK"]
+    assert server.spoken() == ["Hello"]
+
+
+def test_dispatcher_queues_without_cancelling():
+    speaker, server, _ = make_dispatcher()
+    speaker.speak("One")
+    speaker.speak("Two", interrupt=False)
+    assert server.commands.count("CANCEL self") == 1
+    assert server.spoken() == ["One", "Two"]
+
+
+def test_dispatcher_knows_when_speech_ends():
+    speaker, server, _ = make_dispatcher()
+    speaker.speak("Hello there")
+    speaker.pump()
+    assert speaker.is_speaking
+
+    server.end(1)
+    speaker.pump()
+    assert not speaker.is_speaking
+
+
+def test_dispatcher_waits_for_every_queued_message():
+    speaker, server, _ = make_dispatcher()
+    speaker.speak("One")
+    speaker.speak("Two", interrupt=False)
+    server.end(1)
+    speaker.pump()
+    assert speaker.is_speaking
+    server.end(2)
+    speaker.pump()
+    assert not speaker.is_speaking
+
+
+def test_dispatcher_handles_events_arriving_mid_command():
+    speaker, server, _ = make_dispatcher()
+    speaker.speak("One")
+    server.end(1)  # arrives before the reply to the next command
+    speaker.speak("Two", interrupt=False)
+    assert server.spoken() == ["One", "Two"]
+    assert speaker._active == {"2"}
+
+
+def test_dispatcher_silence_ends_speaking_right_away():
+    speaker, server, _ = make_dispatcher()
+    speaker.speak("Hello")
+    speaker.silence()
+    assert not speaker.is_speaking
+    assert server.commands[-1] == "CANCEL self"
+
+
+def test_dispatcher_safety_net_when_end_never_arrives():
+    speaker, _, clock = make_dispatcher()
+    speaker.speak("three little words")
+    clock.now += 60
+    assert not speaker.is_speaking
+
+
+def test_dispatcher_escapes_lines_starting_with_a_dot():
+    speaker, server, _ = make_dispatcher()
+    speaker.speak("first line\n.hidden dot\nlast line")
+    assert server.spoken() == ["first line\n.hidden dot\nlast line"]
+
+
+def test_dispatcher_missing_prints_instead_of_crashing(capsys):
+    def no_dispatcher(path):
+        raise FileNotFoundError("no socket")
+
+    speaker = SpeechDispatcherSpeaker(
+        socket_path="fake.sock", connect=no_dispatcher, clock=FakeClock()
+    )
+    speaker.speak("Still fine")
+    speaker.pump()
+    assert "[speech] Still fine" in capsys.readouterr().out
+    assert speaker.last == "Still fine"
+
+
+def test_dispatcher_reconnects_after_hanging_up():
+    servers = []
+
+    def connect(path):
+        servers.append(FakeDispatcher())
+        return servers[-1]
+
+    clock = FakeClock()
+    speaker = SpeechDispatcherSpeaker(socket_path="x", connect=connect, clock=clock)
+    servers[0].hung_up = True
+    speaker.pump()
+
+    clock.now += SpeechDispatcherSpeaker.RECONNECT_WAIT
+    speaker.speak("Back again")
+    assert len(servers) == 2
+    assert servers[1].spoken() == ["Back again"]
+
+
+def test_dispatcher_shutdown_cancels_and_hangs_up():
+    speaker, server, _ = make_dispatcher()
+    speaker.shutdown()
+    assert server.commands[-2:] == ["CANCEL self", "QUIT"]
+
+
+def test_socket_path_follows_speechd_address(monkeypatch):
+    monkeypatch.setenv("SPEECHD_ADDRESS", "unix_socket:/tmp/custom.sock")
+    assert speech.speechd_socket_path() == "/tmp/custom.sock"
+
+
+def test_socket_path_uses_runtime_folder(monkeypatch):
+    monkeypatch.delenv("SPEECHD_ADDRESS", raising=False)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1000")
+    assert speech.speechd_socket_path() == (
+        "/run/user/1000/speech-dispatcher/speechd.sock"
+    )
+
+
+def test_default_speaker_uses_dispatcher_on_linux(monkeypatch):
+    monkeypatch.setattr(speech.sys, "platform", "linux")
+    monkeypatch.setattr(speech, "SpeechDispatcherSpeaker", lambda: "dispatcher")
+    assert speech.default_speaker() == "dispatcher"
+
+
+def test_default_speaker_uses_pyttsx3_elsewhere(monkeypatch):
+    monkeypatch.setattr(speech.sys, "platform", "darwin")
+    monkeypatch.setattr(speech, "Pyttsx3Speaker", lambda: "pyttsx3")
+    assert speech.default_speaker() == "pyttsx3"

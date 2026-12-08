@@ -6,20 +6,33 @@ never care which backend is underneath, so new backends (a screen
 reader, the macOS say command) can be added later without changing any
 game code.
 
-There are two Speakers so far:
+There are three Speakers so far:
 
-    Pyttsx3Speaker    talks out loud with pyttsx3, using its external
-                      loop mode, pumped once per frame by the Engine.
-    RecordingSpeaker  makes no sound at all. It just writes down what
-                      it was asked to say, like a court stenographer,
-                      so tests can check exactly what a player would
-                      hear.
+    Pyttsx3Speaker           talks out loud with pyttsx3, using its
+                             external loop mode, pumped once per frame
+                             by the Engine. Used on macOS and Windows.
+    SpeechDispatcherSpeaker  talks to Linux's speech-dispatcher over its
+                             socket, the same speech system the Orca
+                             screen reader uses. Used on Linux, because
+                             pyttsx3's Linux driver can't run in
+                             external loop mode and blocks while it
+                             talks.
+    RecordingSpeaker         makes no sound at all. It just writes down
+                             what it was asked to say, like a court
+                             stenographer, so tests can check exactly
+                             what a player would hear.
+
+default_speaker() picks the right one for the computer the game runs on.
 
 Every Speaker keeps a history of spoken lines, even while muted. The
 caption view and tests both read from it.
 """
 
 import contextlib
+import os
+import shutil
+import socket
+import subprocess
 import sys
 import time
 
@@ -235,6 +248,286 @@ class Pyttsx3Speaker(Speaker):
                 print(f"Speech error in {method}: {error}")
                 self._warned = True
             return None
+
+
+class SpeechDispatcherSpeaker(Speaker):
+    """
+    Talks to speech-dispatcher on Linux directly over its socket.
+
+    speech-dispatcher is the speech system the Orca screen reader uses,
+    so this follows the player's Orca voice and rate. It listens on a
+    socket, which is like a private phone line between programs on the
+    same computer, and speaks a simple text protocol called SSIP:
+
+        SPEAK            then the text, then a line with only a dot
+        CANCEL self      stop our own speech right away
+        QUIT             hang up
+
+    Every command gets a reply starting with a three-digit number. 2xx
+    means it worked. speech-dispatcher can also send events on its own,
+    numbered 7xx; we ask for "end" and "cancel" events, so we know
+    exactly when each sentence finishes or gets cut off.
+
+    One connection stays open for the whole game, so messages always
+    arrive in order, and nothing outside Python is needed, which keeps
+    PyInstaller happy. If the connection fails, speech is printed
+    instead, and the next speak() tries to reconnect.
+    """
+
+    CLIENT_NAME = "soundstage"
+    REPLY_TIMEOUT = 1.0
+    RECONNECT_WAIT = 5.0
+
+    # A safety net in case an "end" event never arrives: speech counts
+    # as finished after a very generous guess from the word count.
+    SAFETY_WORDS_PER_MINUTE = 90
+    SAFETY_PADDING = 2.0
+
+    def __init__(self, socket_path=None, connect=None, clock=time.monotonic):
+        """
+        socket_path defaults to speech-dispatcher's usual place. connect
+        and clock exist so tests can pass in fakes; connect takes a path
+        and returns a connected socket.
+        """
+
+        super().__init__()
+        self._clock = clock
+        self._connect = connect or _connect_unix_socket
+        self._socket_path = socket_path or speechd_socket_path()
+        self._sock = None
+        self._buffer = b""
+        self._active = set()  # ids of our messages still being spoken
+        self._deadline = 0.0
+        self._last_attempt = None
+        self._warned = False
+        self._open()
+
+    @property
+    def is_speaking(self):
+        return bool(self._active) and self._clock() < self._deadline
+
+    def pump(self):
+        """Collect any end or cancel events speech-dispatcher sent."""
+        if self._sock is None:
+            return
+        try:
+            self._sock.settimeout(0)
+            while True:
+                data = self._sock.recv(4096)
+                if not data:
+                    raise ConnectionError("speech-dispatcher hung up")
+                self._buffer += data
+        except (BlockingIOError, TimeoutError):
+            pass
+        except OSError as error:
+            self._fail(error)
+            return
+        finally:
+            if self._sock is not None:
+                self._sock.settimeout(self.REPLY_TIMEOUT)
+
+        while (block := self._take_block()) is not None:
+            self._handle_event(block)
+
+    def shutdown(self):
+        if self._sock is None:
+            return
+        with contextlib.suppress(OSError):
+            self._command("CANCEL self")
+            self._command("QUIT")
+        self._close()
+
+    # ---------- backend parts ----------
+
+    def _say(self, text):
+        if self._sock is None:
+            self._maybe_reconnect()
+        if self._sock is None:
+            print(f"[speech] {text}")
+            return
+
+        try:
+            self._command("SPEAK", expect="230")
+            reply = self._send_text(text)
+        except OSError as error:
+            self._fail(error)
+            print(f"[speech] {text}")
+            return
+
+        message_id = reply[0][4:]
+        self._active.add(message_id)
+        words = max(1, len(text.split()))
+        start = max(self._clock(), self._deadline)
+        self._deadline = start + words / self.SAFETY_WORDS_PER_MINUTE * 60
+        self._deadline += self.SAFETY_PADDING
+
+    def _stop(self):
+        self._active.clear()
+        self._deadline = self._clock()
+        if self._sock is None:
+            return
+        try:
+            self._command("CANCEL self")
+        except OSError as error:
+            self._fail(error)
+
+    # ---------- the connection ----------
+
+    def _open(self):
+        self._last_attempt = self._clock()
+        try:
+            self._sock = self._connect(self._socket_path)
+            self._sock.settimeout(self.REPLY_TIMEOUT)
+            self._buffer = b""
+            user = os.environ.get("USER", "player").replace(":", "_") or "player"
+            self._command(f"SET self CLIENT_NAME {user}:{self.CLIENT_NAME}:main")
+            self._command("SET self NOTIFICATION end on")
+            self._command("SET self NOTIFICATION cancel on")
+        except OSError as error:
+            self._fail(error)
+
+    def _maybe_reconnect(self):
+        waited = self._clock() - self._last_attempt
+        if waited >= self.RECONNECT_WAIT:
+            self._open()
+
+    def _fail(self, error):
+        if not self._warned:
+            print(f"speech-dispatcher unavailable ({error}). Printing instead.")
+            self._warned = True
+        self._close()
+
+    def _close(self):
+        if self._sock is not None:
+            with contextlib.suppress(OSError):
+                self._sock.close()
+        self._sock = None
+        self._active.clear()
+
+    # ---------- talking SSIP ----------
+
+    def _command(self, line, expect="2"):
+        """Send one command and return its reply lines."""
+        self._sock.sendall(line.encode("utf-8") + b"\r\n")
+        return self._read_reply(expect)
+
+    def _send_text(self, text):
+        """
+        Send the text after SPEAK. Each line ends with \\r\\n, a lone dot
+        ends the message, and a line that starts with a dot gets a second
+        dot so it isn't mistaken for the end.
+        """
+
+        lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        lines = ["." + line if line.startswith(".") else line for line in lines]
+        data = "\r\n".join([*lines, "."]) + "\r\n"
+        self._sock.sendall(data.encode("utf-8"))
+        return self._read_reply("225")
+
+    def _read_reply(self, expect):
+        """
+        Wait for the reply to our last command. Events that arrive
+        first are handled along the way.
+        """
+
+        while True:
+            block = self._take_block()
+            if block is None:
+                data = self._sock.recv(4096)
+                if not data:
+                    raise ConnectionError("speech-dispatcher hung up")
+                self._buffer += data
+                continue
+            if block[-1].startswith("7"):
+                self._handle_event(block)
+                continue
+            if not block[-1].startswith(expect):
+                raise ConnectionError(f"unexpected reply: {block[-1]}")
+            return block
+
+    def _take_block(self):
+        """
+        Take one complete reply out of the buffer, as a list of lines.
+        A reply ends at a line whose fourth character is a space, like
+        "225 OK MESSAGE QUEUED". Lines before it use a dash instead.
+        """
+
+        lines = []
+        rest = self._buffer
+        while b"\r\n" in rest:
+            raw, rest = rest.split(b"\r\n", 1)
+            line = raw.decode("utf-8", "replace")
+            lines.append(line)
+            if line[3:4] == " ":
+                self._buffer = rest
+                return lines
+        return None
+
+    def _handle_event(self, block):
+        """
+        702 means a message ended and 703 means it was cancelled. The
+        first line holds the message id, like "702-15".
+        """
+
+        code = block[-1][:3]
+        if code in ("702", "703"):
+            self._active.discard(block[0][4:])
+
+
+def speechd_socket_path():
+    """
+    Where speech-dispatcher listens: the SPEECHD_ADDRESS setting if
+    there is one, otherwise its usual spot in the runtime folder.
+    """
+
+    address = os.environ.get("SPEECHD_ADDRESS", "")
+    if address.startswith("unix_socket:"):
+        return address.split(":", 1)[1]
+
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime:
+        return os.path.join(runtime, "speech-dispatcher", "speechd.sock")
+    return os.path.expanduser("~/.cache/speech-dispatcher/speechd.sock")
+
+
+def _connect_unix_socket(path):
+    """
+    Connect to speech-dispatcher. If it isn't running yet, start it the
+    same way spd-say would, then try once more.
+    """
+
+    try:
+        return _open_unix_socket(path)
+    except (FileNotFoundError, ConnectionRefusedError):
+        program = shutil.which("speech-dispatcher")
+        if program is None:
+            raise
+        subprocess.run(
+            [program, "--spawn"], timeout=5, check=False, capture_output=True
+        )
+        return _open_unix_socket(path)
+
+
+def _open_unix_socket(path):
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock.connect(path)
+    except OSError:
+        sock.close()
+        raise
+    return sock
+
+
+def default_speaker():
+    """
+    The best Speaker for this computer: speech-dispatcher on Linux, and
+    pyttsx3 everywhere else. (pyttsx3's Linux driver can't run in
+    external loop mode, so it isn't an option there.)
+    """
+
+    if sys.platform.startswith("linux"):
+        return SpeechDispatcherSpeaker()
+    return Pyttsx3Speaker()
 
 
 def _pump_macos_run_loop():

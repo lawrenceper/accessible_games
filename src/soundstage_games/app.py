@@ -23,7 +23,7 @@ import os
 import pygame
 
 from .keys import KeyEvent, translate
-from .speech import Pyttsx3Speaker, RecordingSpeaker
+from .speech import RecordingSpeaker, default_speaker
 
 WINDOW_SIZE = (640, 480)
 
@@ -43,7 +43,7 @@ class App:
         title, artist, copyright and license describe the game, which
         has its own license separate from the framework's.
 
-        speaker can be any Speaker. If left out, it's a Pyttsx3Speaker,
+        speaker can be any Speaker. If left out, it's default_speaker(),
         or a RecordingSpeaker in headless mode.
         """
 
@@ -98,10 +98,10 @@ class App:
 
     @property
     def speaker(self):
-        # pyttsx3 starts lazily, after the window exists, because on
+        # Speech starts lazily, after the window exists, because on
         # macOS it's happiest starting once pygame is up.
         if self._speaker is None:
-            self._speaker = Pyttsx3Speaker()
+            self._speaker = default_speaker()
         return self._speaker
 
     # ---------- keys ----------

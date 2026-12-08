@@ -16,7 +16,7 @@ Python 3.11 or newer.
 
 Soundstage Games uses pygame-ce for the window, keyboard and audio, and pyttsx3 for speech. Both install automatically with the package.
 
-pyttsx3 speaks with your system's built-in voices on macOS and Windows. On Linux it uses espeak-ng, so install espeak-ng through your package manager if it isn't there already.
+pyttsx3 speaks with your system's built-in voices on macOS and Windows. On Linux, Soundstage Games talks through speech-dispatcher instead, the same speech system the Orca screen reader uses, so it follows your Orca voice settings. Most desktop Linux systems already have it. If not, install speech-dispatcher through your package manager, for example sudo apt install speech-dispatcher on Ubuntu or Raspberry Pi OS.
 
 ## Working on the framework
 

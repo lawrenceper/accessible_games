@@ -8,7 +8,7 @@ Lawrence is completely blind and uses a screen reader. Every feature has to work
 
 Games never import pygame. Only the Engine layer (app.py and keys.py) touches pygame. If a game would need pygame, that's a gap in the framework to fill.
 
-Speech goes through a Speaker, never straight to pyttsx3. speak(text) interrupts by default, and interrupt=False queues.
+Speech goes through a Speaker, never straight to pyttsx3 or speech-dispatcher. speak(text) interrupts by default, and interrupt=False queues.
 
 Keys reach screens as KeyEvents with plain names like "up", "enter", "page down", "f1", letters and digits, never pygame codes.
 
@@ -46,11 +46,11 @@ Always ask Lawrence before committing, because a hook auto-pushes every commit t
 
 Phase one core is done:
 
-src/soundstage_games/speech.py has the Speaker base (speak, silence, set_muted, history capped at 200, last), Pyttsx3Speaker (external loop mode, isBusy polling each frame with a word-count estimate as backup, macOS run loop pump, prints instead of crashing if pyttsx3 fails), and RecordingSpeaker (silent, counts silences, for tests).
+src/soundstage_games/speech.py has the Speaker base (speak, silence, set_muted, history capped at 200, last), Pyttsx3Speaker (external loop mode, isBusy polling each frame with a word-count estimate as backup, macOS run loop pump, prints instead of crashing if pyttsx3 fails), SpeechDispatcherSpeaker (Linux: talks SSIP to speech-dispatcher over its Unix socket with one connection, cancels with CANCEL self, knows when speech ends from real end and cancel events, reconnects if dropped, no subprocess except a one-time speech-dispatcher --spawn if it isn't running), RecordingSpeaker (silent, counts silences, for tests), and default_speaker(), which picks speech-dispatcher on Linux and pyttsx3 elsewhere. Avoid subprocess for speech where possible, because PyInstaller-built apps get a tiny PATH and can't find programs like Homebrew's. pyttsx3 2.99's Linux espeak driver can't run in external loop mode and blocks while speaking, which is why Linux doesn't use it.
 
 src/soundstage_games/keys.py has KeyEvent (key, text, shift, control, alt, command, plus primary, which is Command on macOS and Control elsewhere) and translate(), which turns pygame keys into framework names and ignores unknown keys. Left and right Control both become "control".
 
-src/soundstage_games/app.py has App, which takes the game's title, artist, copyright and license, owns pygame, runs the loop at 60 frames a second, pumps speech, and silences speech on either Control key. It also has headless mode and press().
+src/soundstage_games/app.py has App, which takes the game's title, artist, copyright and license, owns pygame, runs the loop at 60 frames a second, pumps speech, and silences speech on either Control key. It also has headless mode and press(). Speech uses default_speaker() unless a game passes its own.
 
 src/soundstage_games/screens.py has Screen: pushing speaks its title through announce(), only the top screen gets keys, Escape pops back, popping re-announces the screen underneath, and popping the last screen quits.
 
@@ -63,6 +63,10 @@ tools/speech_event_demo.py is the standalone pyttsx3 event tester from the phase
 Still open from phase one: the caption view, F1 help, F2 where am I, F3 mute, the settings key (primary plus comma), settings.json in ~/.soundstage, and possibly key repeat for held arrows (not decided yet). Several of these lean on later phases.
 
 Phase two comes next: the Mixer (WAV and NumPy sources, handles, buses, panning), then the Sound Kit's Synth, sound registry with dotted names and variants, the .npz sound cache, and built-in ui sounds. NumPy and SciPy get added as dependencies then.
+
+## Testing on the Raspberry Pi
+
+Lawrence's Pi is reachable with ssh ts_ubuntupi over Tailscale, with key login, so no password is needed. It runs Ubuntu 26.04 on ARM (aarch64) with Python 3.14, uv at ~/.local/bin/uv, and speech-dispatcher. The git clone lives at ~/accessible_game on the Pi: pull there after commits, then run uv sync and uv run pytest. To try uncommitted work, rsync the project into ~/soundstage_trial on the Pi instead, skipping .venv, .git and caches, so the git clone stays clean. Anything that speaks or plays sound on the Pi needs Lawrence listening there to judge it.
 
 ## Reference code
 
