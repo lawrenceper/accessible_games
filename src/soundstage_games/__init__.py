@@ -9,4 +9,7 @@ This package is in its earliest stage. See soundstage-games-design.md in the
 repository for the full plan.
 """
 
-__version__ = "0.1.0"
+from importlib.metadata import version
+
+# pyproject.toml is the one place the version is written down.
+__version__ = version("soundstage-games")
