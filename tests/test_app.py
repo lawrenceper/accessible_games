@@ -96,7 +96,9 @@ def test_step_reads_real_pygame_key_events(app):
     screen = CountingScreen()
     app.push(screen)
 
-    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_UP, mod=0, unicode=""))
+    pygame.event.post(
+        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_UP, mod=0, unicode="")
+    )
     app.step(0.016)
 
     assert screen.count == 1
