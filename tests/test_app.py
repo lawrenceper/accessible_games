@@ -122,3 +122,17 @@ def test_run_pushes_the_first_screen_and_shuts_down(app):
     app.run(QuitAtOnce("Quick game"))
     assert app.speaker.history == ["Quick game"]
     assert not pygame.display.get_init()
+
+
+@pytest.mark.parametrize("control_key", [pygame.K_LCTRL, pygame.K_RCTRL])
+def test_either_control_key_silences_speech(app, control_key):
+    app.start()
+    app.push(Screen("Main menu"))
+    before = app.speaker.silence_count
+    pygame.event.post(
+        pygame.event.Event(
+            pygame.KEYDOWN, key=control_key, mod=pygame.KMOD_CTRL, unicode=""
+        )
+    )
+    app.step(0.016)
+    assert app.speaker.silence_count == before + 1
