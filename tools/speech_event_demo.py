@@ -11,9 +11,9 @@ Keys:
     Escape       quits
 
 Run it:
-    python speech_event_test.py            uses this computer's default driver
-    python speech_event_test.py avspeech   picks a driver by name (macOS
-                                           also has nsss and espeak)
+    python tools/speech_event_demo.py            uses this computer's default driver
+    python tools/speech_event_demo.py avspeech   picks a driver by name (macOS
+                                                 also has nsss and espeak)
 """
 
 import sys

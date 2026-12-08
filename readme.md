@@ -35,7 +35,7 @@ uv run pytest
 The speech event tester speaks every key you press, which helps check how pyttsx3 behaves on your computer:
 
 ```bash
-uv run python speech_event_test.py
+uv run python tools/speech_event_demo.py
 ```
 
 ## License
