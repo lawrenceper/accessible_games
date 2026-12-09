@@ -286,6 +286,20 @@ def test_dispatcher_introduces_itself_and_asks_for_events():
     assert "SET self NOTIFICATION cancel on" in server.commands
 
 
+def test_dispatcher_speaks_at_orcas_priority():
+    # At the default "text" priority, speech waits until Orca is done.
+    _, server, _ = make_dispatcher()
+    assert "SET self PRIORITY message" in server.commands
+
+
+def test_dispatcher_quiets_orca_once_when_the_game_starts():
+    speaker, server, _ = make_dispatcher()
+    assert server.commands.count("CANCEL all") == 1
+    speaker.speak("Hello")
+    speaker.speak("Again")
+    assert server.commands.count("CANCEL all") == 1
+
+
 def test_dispatcher_cancels_then_speaks():
     speaker, server, _ = make_dispatcher()
     speaker.speak("Hello")
@@ -383,6 +397,10 @@ def test_dispatcher_reconnects_after_hanging_up():
     speaker.speak("Back again")
     assert len(servers) == 2
     assert servers[1].spoken() == ["Back again"]
+    # Only the game's first connection cuts Orca off.
+    assert "CANCEL all" in servers[0].commands
+    assert "CANCEL all" not in servers[1].commands
+    assert "SET self PRIORITY message" in servers[1].commands
 
 
 def test_dispatcher_shutdown_cancels_and_hangs_up():

@@ -34,6 +34,24 @@ from .synth import Synth
 
 WINDOW_SIZE = (640, 480)
 
+# Played the moment a game has loaded, on every platform, so the player
+# knows it's running even before the first words are spoken.
+READY_SOUND = "ui.app.ready"
+
+
+def ready_chime(synth):
+    """
+    A soft rising two-note chime: a bell at 660 hertz, then one at 990
+    (a musical fifth higher) 70 milliseconds later. It moves into the
+    built-in sound library once that exists.
+    """
+
+    total = 0.3
+    low = synth.bell(660, total, decay=18, brightness=0.2)
+    high = synth.bell(990, total, decay=18, brightness=0.2)
+    wave = synth.place(low, 0, total) + synth.place(high, 0.07, total) * 0.9
+    return synth.finish(wave, 0.35)
+
 
 class App:
     def __init__(
@@ -179,12 +197,15 @@ class App:
 
     def run(self, first_screen=None):
         """
-        Start the game and keep it going until it quits. If a first
-        screen is given, it's pushed and announced right away.
+        Start the game and keep it going until it quits. The ready chime
+        plays first, then the first screen, if given, is pushed and
+        announced right away.
         """
 
         self.start()
         try:
+            self.mixer.load(READY_SOUND, ready_chime(self.synth))
+            self.mixer.play(READY_SOUND, bus="ui")
             if first_screen is not None:
                 self.push(first_screen)
             while self.running:

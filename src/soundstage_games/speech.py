@@ -261,6 +261,7 @@ class SpeechDispatcherSpeaker(Speaker):
 
         SPEAK            then the text, then a line with only a dot
         CANCEL self      stop our own speech right away
+        CANCEL all       stop everyone's speech, Orca's included
         QUIT             hang up
 
     Every command gets a reply starting with a three-digit number. 2xx
@@ -272,6 +273,14 @@ class SpeechDispatcherSpeaker(Speaker):
     arrive in order, and nothing outside Python is needed, which keeps
     PyInstaller happy. If the connection fails, speech is printed
     instead, and the next speak() tries to reconnect.
+
+    Priorities: speech-dispatcher makes lower-priority speech wait while
+    higher-priority speech is talking. Orca speaks at "message" priority,
+    and the default is the lower "text", which made a game stay silent
+    until Orca finished. So we speak at "message" too, like Orca. When
+    the game first connects, it also sends CANCEL all once, so whatever
+    Orca was saying as the game launched stops and the game can speak
+    right away. Reconnecting later doesn't cut Orca off again.
     """
 
     CLIENT_NAME = "soundstage"
@@ -300,6 +309,7 @@ class SpeechDispatcherSpeaker(Speaker):
         self._deadline = 0.0
         self._last_attempt = None
         self._warned = False
+        self._first_connection = True
         self._open()
 
     @property
@@ -383,6 +393,10 @@ class SpeechDispatcherSpeaker(Speaker):
             self._command(f"SET self CLIENT_NAME {user}:{self.CLIENT_NAME}:main")
             self._command("SET self NOTIFICATION end on")
             self._command("SET self NOTIFICATION cancel on")
+            self._command("SET self PRIORITY message")
+            if self._first_connection:
+                self._command("CANCEL all")
+                self._first_connection = False
         except OSError as error:
             self._fail(error)
 

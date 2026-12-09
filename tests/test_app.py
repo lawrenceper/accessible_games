@@ -136,3 +136,15 @@ def test_either_control_key_silences_speech(app, control_key):
     )
     app.step(0.016)
     assert app.speaker.silence_count == before + 1
+
+
+class QuitsAtOnce(Screen):
+    def on_pushed(self):
+        self.app.quit()
+
+
+def test_run_plays_the_ready_chime_before_speaking():
+    game = App("Chime Test", headless=True)
+    game.run(QuitsAtOnce("Hello"))
+    assert game.mixer.history == ["ui.app.ready"]
+    assert game.speaker.history == ["Hello"]
