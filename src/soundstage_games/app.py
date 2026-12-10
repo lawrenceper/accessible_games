@@ -19,8 +19,10 @@ exactly what a player would hear, with no window and no sound.
 SDL's dummy audio driver stands in for a sound card, so app.mixer still
 works, and app.mixer.history lists every sound played by name.
 
-The App also owns the Mixer and a Synth that matches its sample rate,
-so games make sounds with app.synth and play them with app.mixer.
+The App also owns the Mixer, a Synth that matches its sample rate, and
+the sound registry, so games register sounds with app.sounds.register
+(usually as recipes that use the Synth) and play them with
+app.sounds.play. The registry makes every sound when the game starts.
 """
 
 import os
@@ -29,6 +31,7 @@ import pygame
 
 from .keys import KeyEvent, translate
 from .mixer import DEFAULT_SAMPLE_RATE, Mixer
+from .sounds import SoundRegistry
 from .speech import RecordingSpeaker, default_speaker
 from .synth import Synth
 
@@ -39,7 +42,7 @@ WINDOW_SIZE = (640, 480)
 READY_SOUND = "ui.app.ready"
 
 
-def ready_chime(synth):
+def ready_chime(synth, seed=0):
     """
     A soft rising two-note chime: a bell at 660 hertz, then one at 990
     (a musical fifth higher) 70 milliseconds later. It moves into the
@@ -87,6 +90,15 @@ class App:
         self._speaker = speaker
         self.mixer = Mixer(sample_rate)
         self.synth = Synth(sample_rate)
+        self.sounds = SoundRegistry(self.mixer, self.synth)
+        self.sounds.register(
+            READY_SOUND,
+            ready_chime,
+            caption="Game ready",
+            description="A soft rising chime that plays when the game has loaded.",
+            bus="ui",
+            builtin=True,
+        )
 
         self.screens = []
         self.running = False
@@ -173,6 +185,7 @@ class App:
         pygame.display.set_mode(WINDOW_SIZE)
         pygame.display.set_caption(self.title)
         self.mixer.start()
+        self.sounds.load_all()
         self._clock = pygame.time.Clock()
         self._started = True
         self.running = True
@@ -205,8 +218,7 @@ class App:
 
         self.start()
         try:
-            self.mixer.load(READY_SOUND, ready_chime(self.synth))
-            self.mixer.play(READY_SOUND, bus="ui")
+            self.sounds.play(READY_SOUND)
             if first_screen is not None:
                 self.push(first_screen)
             while self.running:

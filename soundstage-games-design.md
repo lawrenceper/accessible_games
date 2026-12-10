@@ -260,6 +260,8 @@ Games register sounds by name, along with how to make them: a WAV file path, an 
 
 Variants: some sounds get boring if they're identical every time, footsteps most of all. A sound registered with variants is rendered several times with different seeds, and each play picks one at random while avoiding the last few played, so it never repeats and never forms a loop your ear can learn. This comes straight from the running game.
 
+How it's built (December 10, 2026): a recipe is a function that takes the Synth and a seed and returns a wave, so the same seed always makes the same sound and the cache can trust it. Variants of a recipe use the seeds seed, seed plus one and so on. Each play skips the last two variants heard, or fewer when a sound has fewer variants, so with two variants they simply take turns. Files and arrays get variants by registering a list. The framework registers its own sounds as built-ins, and a built-in never replaces a sound the game registered under the same name. The Mixer holds all of a sound's variants under its one name, so the mixer's history always shows the plain name.
+
 Loaded automatically: when the game starts, the framework renders every registered sound once and hands it to the mixer. Games never load sounds themselves, they just play them by name.
 
 Names use dots to group related sounds, like "ui.menu.move" or "footstep.run.grass". A game can register a sound with the same name as a built-in one to replace it, so a spooky game can have its own spooky menu sounds without changing any menu code.

@@ -14,6 +14,13 @@ into the format pygame's mixer runs at, resampling if the rate differs.
     app.mixer.load("blip", synth.finish(blip, 0.3))
     handle = app.mixer.play("blip", bus="ui", pan=-0.5)
 
+A name can also hold several variants, slightly different takes of the
+same sound, by loading a list. play() picks one with variant=, and the
+sound registry uses that to keep footsteps from ever repeating.
+
+    app.mixer.load("step", [step_1, step_2, step_3])
+    app.mixer.play("step", variant=2)
+
 play() returns a Handle that can stop the sound, change its volume or
 pan while it plays, and say whether it's still playing.
 
@@ -276,8 +283,8 @@ class Mixer:
             return
 
         self.enabled = True
-        for name, (source, rate) in self._sources.items():
-            self._prepare(name, source, rate)
+        for name, (sources, rate) in self._sources.items():
+            self._prepare(name, sources, rate)
 
     def shutdown(self):
         """Stop every sound and close pygame's mixer. Safe to repeat."""
@@ -293,25 +300,35 @@ class Mixer:
         """
         Give a sound a name. source is a WAV file path, or a NumPy array
         plus its sample_rate (the Mixer's own rate if left out, which is
-        right for anything made with app.synth).
+        right for anything made with app.synth). A list of those makes
+        a sound with variants. Loading a name again replaces it.
         """
 
         if sample_rate is None:
             sample_rate = self.sample_rate
-        self._sources[name] = (source, sample_rate)
+        sources = list(source) if isinstance(source, list) else [source]
+        if not sources:
+            raise ValueError(f"sound {name!r} needs at least one variant")
+        self._sources[name] = (sources, sample_rate)
         if self.enabled:
-            self._prepare(name, source, sample_rate)
+            self._prepare(name, sources, sample_rate)
 
     def has(self, name):
         return name in self._sources
 
-    def _prepare(self, name, source, sample_rate):
+    def variant_count(self, name):
+        """How many variants a loaded sound has (1 for most sounds)."""
+        return len(self._sources[name][0])
+
+    def _prepare(self, name, sources, sample_rate):
+        self._sounds[name] = [self._make_sound(s, sample_rate) for s in sources]
+
+    def _make_sound(self, source, sample_rate):
         if isinstance(source, (str, Path)):
             # pygame reads the WAV and converts it to the mixer's format.
-            self._sounds[name] = pygame.mixer.Sound(str(source))
-        else:
-            pcm = to_stereo_int16(source, sample_rate, self.sample_rate)
-            self._sounds[name] = pygame.sndarray.make_sound(pcm)
+            return pygame.mixer.Sound(str(source))
+        pcm = to_stereo_int16(source, sample_rate, self.sample_rate)
+        return pygame.sndarray.make_sound(pcm)
 
     # ---------- buses ----------
 
@@ -348,23 +365,37 @@ class Mixer:
 
     # ---------- playing ----------
 
-    def play(self, name, bus="effects", volume=1.0, pan=0.0, loop=False, fade_in=0.0):
+    def play(
+        self,
+        name,
+        bus="effects",
+        volume=1.0,
+        pan=0.0,
+        loop=False,
+        fade_in=0.0,
+        variant=0,
+    ):
         """
         Play a loaded sound and return its Handle.
 
         volume is 0 to 1, pan is -1 (left) to 1 (right), loop=True keeps
-        it going until stopped, and fade_in is in seconds.
+        it going until stopped, fade_in is in seconds, and variant picks
+        which take of a sound with variants to play, counting from 0.
         """
 
         if name not in self._sources:
             raise KeyError(f"no sound named {name!r} has been loaded")
         if bus not in self._bus_volumes:
             raise ValueError(f"unknown bus {bus!r}, use one of {BUSES}")
+        if not 0 <= variant < self.variant_count(name):
+            raise IndexError(f"sound {name!r} has no variant {variant}")
 
         self.history.append(name)
         del self.history[:-HISTORY_LIMIT]
 
-        sound = self._sounds.get(name)
+        sound = None
+        if name in self._sounds:
+            sound = self._sounds[name][variant]
         channel = None
         if self.enabled and sound is not None:
             try:

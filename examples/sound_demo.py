@@ -1,14 +1,15 @@
 """
-Sound demo: try the Synth and the Mixer by ear.
+Sound demo: try the Synth, the Mixer and the sound registry by ear.
 
-Every sound here is made with app.synth and played with app.mixer, and
-the game never imports pygame.
+Every sound here is a recipe registered with app.sounds and played by
+name, and the game never imports pygame.
 
 Keys:
     1 to 4         the running game's menu blips: move, wrap, select, back
     5              a bell
     6              a falling whistle (a pitch sweep)
     7              a knock in a small room (reverb)
+    8              a footstep with 8 variants that never repeat
     W              starts or stops a looping wind
     Left, Right    moves the wind across your head
     Up, Down       turns the ambience bus (the wind's bus) up or down
@@ -24,7 +25,7 @@ from soundstage_games import App, Screen
 
 HELP = (
     "1 to 4 play menu blips. 5 is a bell, 6 a falling whistle, "
-    "7 a knock in a small room. W starts or stops the wind. Left and right "
+    "7 a knock in a small room, 8 a footstep that never repeats. W starts or stops the wind. Left and right "
     "move the wind. Up and down change the ambience volume. Escape quits."
 )
 
@@ -42,34 +43,67 @@ def two_blips(synth, first, second):
     return synth.finish(wave, 0.4)
 
 
-def make_sounds(app):
-    synth = app.synth
-    mixer = app.mixer
+# Each recipe takes the Synth and a seed and returns a finished wave.
 
-    mixer.load("ui.menu.move", synth.finish(menu_blip(synth, 800, 0.06, 55), 0.3))
 
+def menu_move(synth, seed):
+    return synth.finish(menu_blip(synth, 800, 0.06, 55), 0.3)
+
+
+def menu_wrap(synth, seed):
     tick = menu_blip(synth, 660, 0.05, 60)
     wrap = synth.place(tick, 0, 0.12) + synth.place(tick, 0.06, 0.12) * 0.8
-    mixer.load("ui.menu.wrap", synth.finish(wrap, 0.3))
+    return synth.finish(wrap, 0.3)
 
-    mixer.load("ui.menu.select", two_blips(synth, 660, 990))
-    mixer.load("ui.menu.back", two_blips(synth, 990, 660))
 
-    mixer.load("demo.bell", synth.finish(synth.bell(880, 1.5, decay=4), 0.5))
+def menu_select(synth, seed):
+    return two_blips(synth, 660, 990)
 
-    whistle = synth.sweep(1800, 500, 0.5, curve=1.5) * synth.swell(0.5)
-    mixer.load("demo.whistle", synth.finish(whistle, 0.4))
 
-    knock = synth.lowpass(synth.noise(0.08, seed=11), 900)
-    knock *= synth.envelope(0.08, decay=60)
-    mixer.load("demo.knock", synth.finish(synth.reverb(knock, seed=12), 0.6))
+def menu_back(synth, seed):
+    return two_blips(synth, 990, 660)
 
+
+def bell(synth, seed):
+    return synth.finish(synth.bell(880, 1.5, decay=4), 0.5)
+
+
+def whistle(synth, seed):
+    wave = synth.sweep(1800, 500, 0.5, curve=1.5) * synth.swell(0.5)
+    return synth.finish(wave, 0.4)
+
+
+def knock(synth, seed):
+    wave = synth.lowpass(synth.noise(0.08, seed), 900)
+    wave *= synth.envelope(0.08, decay=60)
+    return synth.finish(synth.reverb(wave, seed=seed + 1), 0.6)
+
+
+def footstep(synth, seed):
+    """A soft gravel step. Each seed gives different grit, so variants differ."""
+    wave = synth.bandpass(synth.noise(0.09, seed), 300, 2500, order=2)
+    wave *= synth.envelope(0.09, decay=45, attack=0.004)
+    return synth.finish(wave, 0.4)
+
+
+def wind(synth, seed):
     def gust(seconds):
-        air = synth.bandpass(synth.noise(seconds, seed=21), 200, 1200, order=2)
+        air = synth.bandpass(synth.noise(seconds, seed), 200, 1200, order=2)
         return air * (0.6 + 0.4 * synth.swell(seconds))
 
-    wind = synth.loop(gust, 4.0, overlap=0.5)
-    mixer.load("demo.wind", synth.finish(wind, 0.5))
+    return synth.finish(synth.loop(gust, 4.0, overlap=0.5), 0.5)
+
+
+def register_sounds(sounds):
+    sounds.register("ui.menu.move", menu_move, caption="Menu move", bus="ui")
+    sounds.register("ui.menu.wrap", menu_wrap, caption="Menu wraps", bus="ui")
+    sounds.register("ui.menu.select", menu_select, caption="Selected", bus="ui")
+    sounds.register("ui.menu.back", menu_back, caption="Back", bus="ui")
+    sounds.register("demo.bell", bell, caption="Bell")
+    sounds.register("demo.whistle", whistle, caption="Falling whistle")
+    sounds.register("demo.knock", knock, caption="Knock", seed=11)
+    sounds.register("demo.footstep", footstep, caption="Footstep", variants=8)
+    sounds.register("demo.wind", wind, caption="Wind", bus="ambience", seed=21)
 
 
 class SoundScreen(Screen):
@@ -78,23 +112,20 @@ class SoundScreen(Screen):
         self.wind = None
         self.wind_pan = 0.0
 
-    def on_pushed(self):
-        make_sounds(self.app)
-
     def handle_key(self, event):
         mixer = self.app.mixer
         plays = {
-            "1": ("ui.menu.move", "ui"),
-            "2": ("ui.menu.wrap", "ui"),
-            "3": ("ui.menu.select", "ui"),
-            "4": ("ui.menu.back", "ui"),
-            "5": ("demo.bell", "effects"),
-            "6": ("demo.whistle", "effects"),
-            "7": ("demo.knock", "effects"),
+            "1": "ui.menu.move",
+            "2": "ui.menu.wrap",
+            "3": "ui.menu.select",
+            "4": "ui.menu.back",
+            "5": "demo.bell",
+            "6": "demo.whistle",
+            "7": "demo.knock",
+            "8": "demo.footstep",
         }
         if event.key in plays:
-            name, bus = plays[event.key]
-            mixer.play(name, bus=bus)
+            self.app.sounds.play(plays[event.key])
         elif event.key == "w":
             self.toggle_wind()
         elif event.key in ("left", "right") and self.wind is not None:
@@ -119,11 +150,13 @@ class SoundScreen(Screen):
             self.wind = None
             self.speak("wind off")
         else:
-            self.wind = self.app.mixer.play(
-                "demo.wind", bus="ambience", pan=self.wind_pan, loop=True, fade_in=1.0
+            self.wind = self.app.sounds.play(
+                "demo.wind", pan=self.wind_pan, loop=True, fade_in=1.0
             )
             self.speak("wind on")
 
 
 if __name__ == "__main__":
-    App("Sound Demo", artist="Lawrence").run(SoundScreen())
+    app = App("Sound Demo", artist="Lawrence")
+    register_sounds(app.sounds)
+    app.run(SoundScreen())

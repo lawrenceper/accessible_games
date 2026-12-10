@@ -18,6 +18,7 @@ from .app import App
 from .keys import KeyEvent
 from .mixer import Handle, Mixer
 from .screens import Screen
+from .sounds import SoundRegistry
 from .synth import Synth
 
-__all__ = ["App", "Handle", "KeyEvent", "Mixer", "Screen", "Synth"]
+__all__ = ["App", "Handle", "KeyEvent", "Mixer", "Screen", "SoundRegistry", "Synth"]

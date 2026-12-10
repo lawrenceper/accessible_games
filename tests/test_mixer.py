@@ -38,7 +38,7 @@ def long_tone(app, seconds=2.0):
 
 
 def sound_array(mixer, name):
-    return pygame.sndarray.array(mixer._sounds[name])
+    return pygame.sndarray.array(mixer._sounds[name][0])
 
 
 # ---------- panning ----------
@@ -328,7 +328,7 @@ def test_reused_channel_does_not_fool_an_old_handle(app, mixer):
     mixer.load("two", long_tone(app))
     first = mixer.play("one")
     channel = first._channel
-    channel.play(mixer._sounds["two"])
+    channel.play(mixer._sounds["two"][0])
     assert not first.is_playing
 
 
@@ -348,6 +348,35 @@ def test_wav_files_load_and_play(app, mixer, tmp_path):
     mixer.load("click", path)
     assert len(sound_array(mixer, "click")) == 4410
     assert mixer.play("click").is_playing
+
+
+def test_variants_share_one_name(app, mixer):
+    quiet = np.zeros(4410)
+    loud = np.ones(4410) * 0.5
+    mixer.load("step", [quiet, loud])
+    assert mixer.variant_count("step") == 2
+    handle = mixer.play("step", variant=1)
+    assert handle.is_playing
+    assert handle.name == "step"
+    assert mixer.history[-1] == "step"
+    assert sound_array(mixer, "step").max() == 0
+    assert pygame.sndarray.array(mixer._sounds["step"][1]).max() > 0
+
+
+def test_plain_sounds_have_one_variant(app, mixer):
+    mixer.load("tone", long_tone(app))
+    assert mixer.variant_count("tone") == 1
+
+
+def test_missing_variant_is_an_error(app, mixer):
+    mixer.load("tone", long_tone(app))
+    with pytest.raises(IndexError):
+        mixer.play("tone", variant=1)
+
+
+def test_empty_variant_list_is_an_error(mixer):
+    with pytest.raises(ValueError):
+        mixer.load("nothing", [])
 
 
 def test_without_a_sound_device_play_is_quiet_but_logged():
