@@ -26,6 +26,8 @@ app.sounds.play. The registry makes every sound when the game starts.
 """
 
 import os
+import sys
+import time
 
 import pygame
 
@@ -42,6 +44,49 @@ WINDOW_SIZE = (640, 480)
 # Played the moment a game has loaded, on every platform, so the player
 # knows it's running even before the first words are spoken.
 READY_SOUND = "ui.app.ready"
+
+
+def macos_run_loop():
+    """
+    The main thread's macOS run loop, or None anywhere else (or if
+    PyObjC, which pyttsx3 brings along on macOS, is missing).
+    """
+
+    if sys.platform != "darwin":
+        return None
+    try:
+        from Foundation import NSRunLoop
+    except ImportError:
+        return None
+    return NSRunLoop.currentRunLoop()
+
+
+def wait_in_run_loop(run_loop, deadline):
+    """
+    Wait until deadline (a time.monotonic() time) inside the macOS run
+    loop, instead of truly sleeping.
+
+    VoiceOver finds out about an app by asking it a long string of
+    quick questions, one after another: which window, what title, what
+    has focus. The app answers them from its run loop. If the game
+    sleeps between frames, each question waits for the next frame, and
+    a hundred of them add up to a second or two of VoiceOver freezing
+    when you Command Tab in. Waiting in the run loop is like dozing
+    next to the phone instead of napping with earplugs: it wakes the
+    moment VoiceOver asks, answers, and goes back to waiting.
+
+    If the run loop has nothing to listen to, it returns straight away
+    instead of waiting, so then this just sleeps.
+    """
+
+    from Foundation import NSDate, NSDefaultRunLoopMode
+
+    while (left := deadline - time.monotonic()) > 0:
+        listened = run_loop.runMode_beforeDate_(
+            NSDefaultRunLoopMode, NSDate.dateWithTimeIntervalSinceNow_(left)
+        )
+        if not listened:
+            time.sleep(left)
 
 
 class App:
@@ -93,6 +138,8 @@ class App:
         self.running = False
         self._started = False
         self._clock = None
+        self._run_loop = None
+        self._last_frame = 0.0
 
     # ---------- the screen stack ----------
 
@@ -162,7 +209,10 @@ class App:
     # ---------- running ----------
 
     def start(self):
-        """Open the window and get pygame ready. run() calls this for you."""
+        """
+        Start the sound, make every sound, then open the window. run()
+        calls this for you.
+        """
         if self._started:
             return
 
@@ -170,24 +220,55 @@ class App:
             os.environ["SDL_VIDEODRIVER"] = "dummy"
             os.environ["SDL_AUDIODRIVER"] = "dummy"
 
+        # The slow work comes first, before there's a window. A window
+        # that's open but busy can't answer the desktop, so the screen
+        # reader would have to wait to focus it.
+        self.mixer.start()
+        self.sounds.load_all()
+
         pygame.display.init()
         pygame.display.set_mode(WINDOW_SIZE)
         pygame.display.set_caption(self.title)
-        self.mixer.start()
-        self.sounds.load_all()
+        self._paint()
+        # Let the desktop's first messages to the new window through
+        # right away, so it can be shown and focused.
+        pygame.event.pump()
         self._clock = pygame.time.Clock()
+        self._run_loop = macos_run_loop()
+        self._last_frame = time.monotonic()
         self._started = True
         self.running = True
+
+    def _paint(self):
+        """
+        Fill the window with plain black and hand that picture to the
+        desktop. Games here have no graphics, but a window has to show
+        at least one picture to really count as open. On Wayland, the
+        Pi's desktop, a window that never has isn't shown at all, so it
+        can't take keyboard focus and the screen reader can't land on
+        it. It only needs doing once, and again whenever the desktop
+        asks for a redraw, not every frame.
+        """
+
+        surface = pygame.display.get_surface()
+        if surface is not None:
+            surface.fill((0, 0, 0))
+            pygame.display.flip()
 
     def step(self, seconds):
         """
         Run one frame: read pygame events, pump speech, slide any volume
-        or pan glides along, and update the top screen. Tests can call this directly to move time forward.
+        or pan glides along, and update the top screen. Tests can call
+        this directly to move time forward.
         """
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self.quit()
+            elif event.type in (pygame.WINDOWEXPOSED, pygame.VIDEOEXPOSE):
+                # The desktop lost the window's picture, for example
+                # after it was covered, and wants it painted again.
+                self._paint()
             elif event.type == pygame.KEYDOWN:
                 key_event = translate(event.key, event.mod, event.unicode)
                 if key_event is not None:
@@ -211,10 +292,26 @@ class App:
             if first_screen is not None:
                 self.push(first_screen)
             while self.running:
-                seconds = self._clock.tick(self.fps) / 1000
+                seconds = self._wait_for_next_frame()
                 self.step(seconds)
         finally:
             self.shutdown()
+
+    def _wait_for_next_frame(self):
+        """
+        Wait until the next frame is due, and return how many seconds
+        have passed since the last one. macOS waits in its run loop so
+        VoiceOver never has to wait (see wait_in_run_loop). Everywhere
+        else, pygame's clock does the waiting.
+        """
+
+        if self._run_loop is None:
+            return self._clock.tick(self.fps) / 1000
+        wait_in_run_loop(self._run_loop, self._last_frame + 1 / self.fps)
+        now = time.monotonic()
+        seconds = now - self._last_frame
+        self._last_frame = now
+        return seconds
 
     def quit(self):
         """Ask the main loop to stop after this frame."""

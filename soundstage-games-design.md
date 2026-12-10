@@ -94,6 +94,8 @@ Control hints and the hint delay (decided in 0.6.1): there's one hint delay sett
 
 Mute speech key (decided in 0.6.1): F3 turns speech on and off from anywhere, next to F1 for help and F2 for where am I. It's separate from the Control key, which only silences the current sentence. Turning speech off says "speech off" first, and turning it back on says "speech on", so the player always knows which state they're in. While speech is off, everything still goes into the caption view and the spoken-line history. Like the other keys, F3 can be rebound in the keymap.
 
+Getting focus quickly (December 10, 2026): screen readers need the game window to answer right away. The App does its slow startup work, starting the mixer and making sounds, before it opens the window, then paints the window once so the desktop really shows it, which Wayland on the Pi needs before a window can take focus. On macOS, the App waits for each frame inside the macOS run loop instead of sleeping, so it can answer VoiceOver's questions instantly. Sleeping made VoiceOver freeze for a second or two whenever Lawrence Command Tabbed into a game.
+
 ## Speech layer
 
 pyttsx3 is the first backend. pyttsx3's runAndWait call blocks, so the framework doesn't use it. Instead it uses pyttsx3's external event loop mode, which Lawrence already got working in an earlier project: start the engine loop once with the driver loop turned off, then pump it once per frame from the Engine's main loop, right next to the clock tick. That keeps speech on the main thread with no extra threads, so it never fights with pygame.

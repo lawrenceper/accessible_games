@@ -1,9 +1,13 @@
 """Tests for the App engine and the screen stack, all headless."""
 
+import sys
+import time
+
 import pygame
 import pytest
 
 from soundstage_games import App, Screen
+from soundstage_games.app import macos_run_loop, wait_in_run_loop
 
 
 class CountingScreen(Screen):
@@ -114,6 +118,40 @@ def test_window_close_quits(app):
     assert not app.running
 
 
+def test_sounds_are_made_before_the_window_opens(app):
+    windows_seen = []
+
+    def blip(synth, seed):
+        windows_seen.append(pygame.display.get_init())
+        return synth.finish(synth.tone(440, 0.05), 0.3)
+
+    app.sounds.register("blip", blip)
+    app.start()
+    assert windows_seen == [False]
+    assert pygame.display.get_surface() is not None
+
+
+def test_the_window_is_painted_black_when_it_opens(app):
+    app.start()
+    surface = pygame.display.get_surface()
+    assert surface.get_at((0, 0))[:3] == (0, 0, 0)
+    assert surface.get_at((surface.get_width() - 1, surface.get_height() - 1))[:3] == (
+        0,
+        0,
+        0,
+    )
+
+
+def test_the_window_is_repainted_when_the_desktop_asks(app):
+    app.start()
+    surface = pygame.display.get_surface()
+    surface.fill((255, 255, 255))
+    pygame.event.post(pygame.event.Event(pygame.WINDOWEXPOSED))
+    app.step(0.016)
+    assert surface.get_at((0, 0))[:3] == (0, 0, 0)
+    assert app.running
+
+
 def test_run_pushes_the_first_screen_and_shuts_down(app):
     class QuitAtOnce(Screen):
         def update(self, seconds):
@@ -148,3 +186,30 @@ def test_run_plays_the_ready_chime_before_speaking():
     game.run(QuitsAtOnce("Hello"))
     assert game.mixer.history == ["ui.app.ready"]
     assert game.speaker.history == ["Hello"]
+
+
+# ---------- waiting for each frame ----------
+
+
+def test_frames_take_about_a_sixtieth_of_a_second(app):
+    app.start()
+    app._wait_for_next_frame()
+    began = time.monotonic()
+    seconds = [app._wait_for_next_frame() for _ in range(10)]
+    elapsed = time.monotonic() - began
+    assert elapsed == pytest.approx(10 / 60, abs=0.08)
+    assert sum(seconds) == pytest.approx(elapsed, abs=0.03)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the run loop is macOS only")
+def test_macos_waits_in_the_run_loop(app):
+    app.start()
+    assert app._run_loop is not None
+    began = time.monotonic()
+    wait_in_run_loop(app._run_loop, began + 0.05)
+    assert time.monotonic() - began >= 0.05
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="other systems have no run loop")
+def test_other_systems_use_pygames_clock():
+    assert macos_run_loop() is None
