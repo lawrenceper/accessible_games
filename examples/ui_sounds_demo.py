@@ -1,0 +1,78 @@
+"""
+UI sounds demo: listen to every built-in interface sound, one by one.
+
+It's a simple list, like a tiny version of the "learn game sounds" menu
+every game will get later. Up and down move through the sounds and say
+each one's caption, Enter or Space plays it, and D reads its longer
+description.
+
+Keys:
+    Up, Down       move to the previous or next sound
+    Home, End      jump to the first or last sound
+    Enter, Space   play the sound
+    D              describe the sound
+    F1             help
+    Escape         quit
+    Control        silences speech
+
+Run it:
+    uv run python examples/ui_sounds_demo.py
+"""
+
+from soundstage_games import App, Screen
+
+HELP = (
+    "Up and down move through the sounds. Enter or space plays one. "
+    "D describes it. Home and end jump to the first or last. Escape quits."
+)
+
+
+class UISoundsScreen(Screen):
+    def __init__(self):
+        super().__init__("UI sounds. Press F1 for help")
+        self.entries = []
+        self.position = 0
+
+    def on_pushed(self):
+        self.entries = [
+            e for e in self.app.sounds.entries() if e.name.startswith("ui.")
+        ]
+
+    def announce(self):
+        super().announce()
+        self.speak(f"{len(self.entries)} sounds. Down arrow to start.", interrupt=False)
+
+    def handle_key(self, event):
+        last = len(self.entries) - 1
+        if event.key in ("up", "down", "home", "end"):
+            moves = {
+                "up": max(0, self.position - 1),
+                "down": min(last, self.position + 1),
+                "home": 0,
+                "end": last,
+            }
+            self.position = moves[event.key]
+            self.say_current()
+        elif event.key in ("enter", "space"):
+            self.app.sounds.play(self.current.name)
+        elif event.key == "d":
+            self.speak(self.current.description)
+        elif event.key == "f1":
+            self.speak(HELP)
+        else:
+            return super().handle_key(event)
+        return True
+
+    @property
+    def current(self):
+        return self.entries[self.position]
+
+    def say_current(self):
+        entry = self.current
+        self.speak(
+            f"{entry.caption}, {entry.name}, {self.position + 1} of {len(self.entries)}"
+        )
+
+
+if __name__ == "__main__":
+    App("UI Sounds Demo", artist="Lawrence").run(UISoundsScreen())

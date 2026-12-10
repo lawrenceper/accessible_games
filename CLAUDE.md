@@ -40,6 +40,10 @@ uv run python examples/stack_demo.py
 uv run python examples/sound_demo.py
 ```
 
+```bash
+uv run python examples/ui_sounds_demo.py
+```
+
 The project runs on Python 3.14 locally but supports 3.11 and newer, for the Raspberry Pi. The version number lives only in pyproject.toml; the package reads it from installed metadata.
 
 ## Committing
@@ -72,7 +76,11 @@ src/soundstage_games/sounds.py has SoundRegistry, which the App owns as app.soun
 
 src/soundstage_games/cache.py has SoundCache, which keeps rendered recipe waves in .npz files in ~/.soundstage/cache (App takes cache_folder to change it; headless Apps use no cache unless given a folder, so tests never touch the real one). Files split as builtin-<first part of the name>.npz for built-ins (builtin-ui.npz, later builtin-footstep.npz, as Lawrence wanted footsteps in their own file) and game-<title>.npz for each game, with themes to come as their own files. Each wave's key hashes the recipe's fingerprint (its name, the whole source file it's in, and synth.py's source, or its compiled code in built apps without source), the seed and the sample rate. A helper in another file of the game isn't covered, so delete the cache folder after changing one. Saving drops waves nobody asked for (except for sounds registered late, which keep the rest), skips the write when nothing changed, and swaps in a finished temporary file so a quit mid-save can't break it. Unreadable or unsaveable caches print a note and never crash. Only recipes are cached; files and arrays aren't. On the Pi (December 10, 2026), all tests passed, and making the sound demo's sounds took 0.062 seconds cold and 0.020 cached, but most startup time is importing the framework (about 0.9 seconds, mostly SciPy and NumPy) and starting the mixer (about 0.3 seconds on the dummy driver). Loading SciPy only when a sound must be made is a possible later speedup. entry(name) and entries() give captions and descriptions for the future caption view and sound tutorial.
 
-App now takes sample_rate, owns app.mixer, app.synth (matching rates) and app.sounds, starts the mixer and makes every registered sound in start() and shuts down in shutdown(). run() plays a short rising two-note ready chime (ui.app.ready, made by ready_chime in app.py and registered as a built-in) on the ui bus before pushing the first screen, on every platform, so players know the game has loaded. Headless mode uses SDL's dummy audio driver, so the real Mixer runs in tests.
+App now takes sample_rate, owns app.mixer, app.synth (matching rates) and app.sounds, starts the mixer and makes every registered sound in start() and shuts down in shutdown(). run() plays a short rising two-note ready chime (ui.app.ready, from ui_sounds.py) on the ui bus before pushing the first screen, on every platform, so players know the game has loaded. Headless mode uses SDL's dummy audio driver, so the real Mixer runs in tests.
+
+src/soundstage_games/ui_sounds.py has the built-in interface sounds, all Synth recipes registered by register_ui_sounds as built-ins on the ui bus with captions and descriptions, which App.__init__ calls: ui.app.ready, ui.menu.move, ui.menu.wrap, ui.menu.select, ui.menu.open (submenu), ui.menu.back, ui.dialog.open, ui.dialog.close, ui.focus.move (Tab between controls), ui.button.press, ui.checkbox.checked, ui.checkbox.unchecked, ui.slider.tick, ui.combo.change, ui.text.type (6 variants), ui.text.space (3, a little lower, like a real space bar), ui.text.password (4, a soft pitched keypad tap), ui.text.backspace (3 variants), ui.console.submit, ui.edge (the running game's wooden bonk), ui.error and ui.nothing. The menu four are the running game's blips. Rising means forward or yes, falling means back or no, clicks mean keys and buttons, a low wooden bonk means a wall, and ui.nothing is a louder mid-range sinking bloop so it never sounds like the wall. click() starts after 5 milliseconds of silence because finish() fades in the first 4, which would soften a click's snap. The slider tick has one pitch for now; pitch following the value is decided when the Slider is built in phase five. Lawrence's first listen (December 10, 2026): he liked the typing clicks (like a smartphone's), asked for a lower space click, a louder nothing sound unlike the wall, a Tab click, and a password click. On his second listen he found most of them a little quiet under his screen reader, so ui_sounds.py has LOUDNESS = 1.7, which lifts every ui sound together (about 4.6 decibels) through its own finish() helper while keeping their balance; the loudest peaks at 0.68. The rest are still first drafts. Decided for phase five: TextBox plays ui.text.space for spaces, and password fields never speak star: typing and arrowing over characters play ui.text.password, Backspace plays its sound without naming the character, and reading the field says how many characters it holds (see the TextBox section of the design doc); Tab and Shift Tab play ui.focus.move.
+
+examples/ui_sounds_demo.py lists every ui sound: up and down say each caption, Enter or Space plays it, D reads its description, Home and End jump.
 
 examples/sound_demo.py registers every sound as a recipe and plays the running game's menu blips, a bell, a falling whistle, a knock with reverb, a gravel footstep with 8 never-repeating variants on the 8 key, and a looping wind that the arrows pan and the ambience bus turns up and down.
 
@@ -82,7 +90,7 @@ tools/speech_event_demo.py is the standalone pyttsx3 event tester from the phase
 
 Still open from phase one: the caption view, F1 help, F2 where am I, F3 mute, the settings key (primary plus comma), settings.json in ~/.soundstage, and possibly key repeat for held arrows (not decided yet). Several of these lean on later phases.
 
-Lawrence liked the 0.1 second glide by ear on macOS. Phase two continues with built-in ui sounds starting from the running game's menu blips and tuned by Lawrence's ear. Lawrence still needs to listen to examples/sound_demo.py on the Pi, and to the new footstep variants.
+Lawrence liked the 0.1 second glide by ear on macOS. Phase two's last step is tuning the built-in ui sounds by Lawrence's ear with examples/ui_sounds_demo.py, on macOS and the Pi. Then phase three, AccessibleObject and the Menu. Lawrence still needs to listen to examples/sound_demo.py on the Pi, and to the new footstep variants.
 
 ## Continuous testing on GitHub
 

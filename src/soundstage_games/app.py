@@ -35,26 +35,13 @@ from .mixer import DEFAULT_SAMPLE_RATE, Mixer
 from .sounds import SoundRegistry
 from .speech import RecordingSpeaker, default_speaker
 from .synth import Synth
+from .ui_sounds import register_ui_sounds
 
 WINDOW_SIZE = (640, 480)
 
 # Played the moment a game has loaded, on every platform, so the player
 # knows it's running even before the first words are spoken.
 READY_SOUND = "ui.app.ready"
-
-
-def ready_chime(synth, seed=0):
-    """
-    A soft rising two-note chime: a bell at 660 hertz, then one at 990
-    (a musical fifth higher) 70 milliseconds later. It moves into the
-    built-in sound library once that exists.
-    """
-
-    total = 0.3
-    low = synth.bell(660, total, decay=18, brightness=0.2)
-    high = synth.bell(990, total, decay=18, brightness=0.2)
-    wave = synth.place(low, 0, total) + synth.place(high, 0.07, total) * 0.9
-    return synth.finish(wave, 0.35)
 
 
 class App:
@@ -100,14 +87,7 @@ class App:
         if cache_folder is not None or not headless:
             cache = SoundCache(cache_folder)
         self.sounds = SoundRegistry(self.mixer, self.synth, cache, game_name=title)
-        self.sounds.register(
-            READY_SOUND,
-            ready_chime,
-            caption="Game ready",
-            description="A soft rising chime that plays when the game has loaded.",
-            bus="ui",
-            builtin=True,
-        )
+        register_ui_sounds(self.sounds)
 
         self.screens = []
         self.running = False
