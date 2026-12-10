@@ -17,6 +17,12 @@ into the format pygame's mixer runs at, resampling if the rate differs.
 play() returns a Handle that can stop the sound, change its volume or
 pan while it plays, and say whether it's still playing.
 
+Volume and pan changes glide instead of jumping. Setting handle.pan or
+turning a bus down only says where the sound is headed, and the App
+calls mixer.update() every frame to slide each sound a little closer.
+A glide takes DEFAULT_GLIDE seconds unless a game asks for its own
+time, and a glide of 0 jumps straight there.
+
 Buses are volume groups: ui, effects, ambience and music. Turning a bus
 down turns down every sound on it, so a player can quiet the music
 without losing important cues.
@@ -39,6 +45,9 @@ DEFAULT_SAMPLE_RATE = 44100
 BUSES = ("ui", "effects", "ambience", "music")
 CHANNELS = 32
 HISTORY_LIMIT = 200
+# How long a volume or pan change takes to slide into place, in seconds.
+# Long enough to stop jumps and clicks, short enough to feel instant.
+DEFAULT_GLIDE = 0.1
 
 
 def pan_volumes(pan, volume=1.0):
@@ -107,6 +116,43 @@ def resample(wave, source_rate, target_rate):
     return signal.resample_poly(wave, up, down, axis=0)
 
 
+class Glide:
+    """
+    A number that slides toward a target over a set time, like a dimmer
+    instead of a light switch.
+
+    set() picks a new target and how many seconds to take getting there,
+    starting from wherever the value is right now. step() moves it along
+    by one frame's worth of time. A glide always arrives on time, however
+    far it has to go, so changing it again halfway never makes it lag.
+    """
+
+    def __init__(self, value):
+        self.value = value
+        self.target = value
+        self._speed = 0.0
+
+    def set(self, target, seconds):
+        self.target = target
+        if seconds <= 0:
+            self.value = target
+            self._speed = 0.0
+        else:
+            self._speed = abs(target - self.value) / seconds
+
+    def step(self, seconds):
+        distance = self.target - self.value
+        move = self._speed * seconds
+        if abs(distance) <= move:
+            self.value = self.target
+        else:
+            self.value += move if distance > 0 else -move
+
+    @property
+    def moving(self):
+        return self.value != self.target
+
+
 class Handle:
     """
     One playing sound. Keep it to move, quiet or stop the sound later.
@@ -119,8 +165,9 @@ class Handle:
         self.name = name
         self.bus = bus
         self.loop = loop
-        self._volume = volume
-        self._pan = pan
+        # A new sound starts right where it was asked to, with no glide.
+        self._volume = Glide(max(0.0, min(1.0, volume)))
+        self._pan = Glide(max(-1.0, min(1.0, pan)))
         self._channel = channel
         self._sound = sound
         # The (left, right) volumes last sent to the channel.
@@ -138,22 +185,33 @@ class Handle:
         except pygame.error:
             return False
 
+    # volume and pan report where the sound is headed. levels reports
+    # what the channel is actually playing at right now.
+
     @property
     def volume(self):
-        return self._volume
+        return self._volume.target
 
     @volume.setter
     def volume(self, value):
-        self._volume = max(0.0, min(1.0, value))
+        self.set_volume(value)
+
+    def set_volume(self, value, glide=DEFAULT_GLIDE):
+        """Slide to a new volume (0 to 1) over glide seconds."""
+        self._volume.set(max(0.0, min(1.0, value)), glide)
         self._apply()
 
     @property
     def pan(self):
-        return self._pan
+        return self._pan.target
 
     @pan.setter
     def pan(self, value):
-        self._pan = max(-1.0, min(1.0, value))
+        self.set_pan(value)
+
+    def set_pan(self, value, glide=DEFAULT_GLIDE):
+        """Slide to a new pan (-1 left to 1 right) over glide seconds."""
+        self._pan.set(max(-1.0, min(1.0, value)), glide)
         self._apply()
 
     def stop(self, fade_out=0.0):
@@ -168,10 +226,19 @@ class Handle:
         except pygame.error:
             pass
 
+    def _step(self, seconds):
+        """Move this sound's glides along by one frame. Mixer.update calls it."""
+        self._volume.step(seconds)
+        self._pan.step(seconds)
+        self._apply()
+
     def _apply(self):
         """Send this sound's volume, bus volume and pan to its channel."""
-        loudness = self._volume * self._mixer.bus_volume(self.bus)
-        self.levels = pan_volumes(self._pan, loudness)
+        # Pan and loudness glide separately and become left and right
+        # levels here, so a sound crossing the middle keeps equal power
+        # the whole way instead of dipping.
+        loudness = self._volume.value * self._mixer._bus_volumes[self.bus].value
+        self.levels = pan_volumes(self._pan.value, loudness)
         if not self.is_playing:
             return
         try:
@@ -188,7 +255,7 @@ class Mixer:
         self.history = []
         self._sources = {}
         self._sounds = {}
-        self._bus_volumes = dict.fromkeys(BUSES, 1.0)
+        self._bus_volumes = {bus: Glide(1.0) for bus in BUSES}
         self._handles = []
 
     # ---------- starting and stopping ----------
@@ -249,16 +316,35 @@ class Mixer:
     # ---------- buses ----------
 
     def bus_volume(self, bus):
-        return self._bus_volumes[bus]
+        """The volume a bus is set to (or headed for, mid-glide)."""
+        return self._bus_volumes[bus].target
 
-    def set_bus_volume(self, bus, volume):
-        """Turn a whole bus up or down, including sounds already playing."""
+    def set_bus_volume(self, bus, volume, glide=DEFAULT_GLIDE):
+        """
+        Turn a whole bus up or down over glide seconds, including sounds
+        already playing.
+        """
+
         if bus not in self._bus_volumes:
             raise ValueError(f"unknown bus {bus!r}, use one of {BUSES}")
-        self._bus_volumes[bus] = max(0.0, min(1.0, volume))
+        self._bus_volumes[bus].set(max(0.0, min(1.0, volume)), glide)
         for handle in self._playing_handles():
             if handle.bus == bus:
                 handle._apply()
+
+    # ---------- every frame ----------
+
+    def update(self, seconds):
+        """
+        Move every glide along by one frame. The App calls this every
+        frame, so games never need to.
+        """
+
+        for glide in self._bus_volumes.values():
+            glide.step(seconds)
+        self._handles = self._playing_handles()
+        for handle in self._handles:
+            handle._step(seconds)
 
     # ---------- playing ----------
 

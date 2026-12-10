@@ -179,8 +179,8 @@ class App:
 
     def step(self, seconds):
         """
-        Run one frame: read pygame events, pump speech, and update the
-        top screen. Tests can call this directly to move time forward.
+        Run one frame: read pygame events, pump speech, slide any volume
+        or pan glides along, and update the top screen. Tests can call this directly to move time forward.
         """
 
         for event in pygame.event.get():
@@ -192,6 +192,7 @@ class App:
                     self.handle_key(key_event)
 
         self.speaker.pump()
+        self.mixer.update(seconds)
         if self.top is not None:
             self.top.update(seconds)
 

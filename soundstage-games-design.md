@@ -226,6 +226,8 @@ Arrays can be mono or stereo, in float form between negative one and one, or in 
 
 Each playing sound returns a handle the game can use to stop it, change volume, change stereo pan, or check if it's still playing. Sounds can loop.
 
+Glides (decided December 10, 2026): volume, pan and bus volume changes slide into place instead of jumping, because Lawrence heard the jumps in the sound demo. Setting a new pan or volume only sets where the sound is headed, and the App moves every sound a little closer each frame. A glide takes 0.1 seconds by default and always arrives on time, however far it has to go. Games can ask for their own glide time, and a glide of zero jumps. Pan and loudness glide separately and become left and right levels each frame, so a sound crossing the middle keeps equal power. pygame only takes new levels once per audio chunk, about every 12 milliseconds, so this is a very fine staircase. If Lawrence's ear ever catches the steps, the bigger fix is mixing in NumPy ourselves.
+
 Buses (groups) give separate volume controls for music, sound effects, UI sounds and ambience, so players can turn down music without losing important cues.
 
 Stereo panning matters a lot for audio games, since it tells you where things are. A simple helper could take a position from hard left to hard right, plus a distance, and set pan and volume for you.

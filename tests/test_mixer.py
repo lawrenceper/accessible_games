@@ -10,7 +10,9 @@ import pytest
 from soundstage_games import App
 from soundstage_games.mixer import (
     BUSES,
+    DEFAULT_GLIDE,
     HISTORY_LIMIT,
+    Glide,
     Mixer,
     pan_volumes,
     resample,
@@ -180,6 +182,7 @@ def test_handle_volume_and_pan_set_the_levels(app, mixer):
     handle.pan = 1.0
     handle.volume = 0.8
     assert handle.pan == 1.0 and handle.volume == 0.8
+    app.step(DEFAULT_GLIDE)
     assert handle.levels == pytest.approx((0.0, 0.8))
     handle.pan = 7.0
     assert handle.pan == 1.0
@@ -191,8 +194,104 @@ def test_bus_volume_changes_playing_sounds(app, mixer):
     effect = mixer.play("tone", bus="effects")
     mixer.set_bus_volume("music", 0.25)
     assert mixer.bus_volume("music") == 0.25
+    app.step(DEFAULT_GLIDE)
     assert music.levels[0] == pytest.approx(0.25 * 0.7071, abs=0.001)
     assert effect.levels[0] == pytest.approx(0.7071, abs=0.001)
+
+
+# ---------- glides ----------
+
+
+def test_glide_arrives_on_time():
+    glide = Glide(0.0)
+    glide.set(1.0, 0.1)
+    glide.step(0.05)
+    assert glide.value == pytest.approx(0.5)
+    assert glide.moving
+    glide.step(0.05)
+    assert glide.value == 1.0
+    assert not glide.moving
+
+
+def test_glide_does_not_overshoot():
+    glide = Glide(1.0)
+    glide.set(0.0, 0.1)
+    glide.step(5.0)
+    assert glide.value == 0.0
+
+
+def test_glide_restarts_from_where_it_is():
+    glide = Glide(0.0)
+    glide.set(1.0, 0.1)
+    glide.step(0.05)
+    glide.set(0.0, 0.1)
+    glide.step(0.05)
+    assert glide.value == pytest.approx(0.25)
+    glide.step(0.05)
+    assert glide.value == 0.0
+
+
+def test_glide_of_zero_jumps():
+    glide = Glide(0.0)
+    glide.set(0.7, 0)
+    assert glide.value == 0.7
+
+
+def test_pan_slides_instead_of_jumping(app, mixer):
+    mixer.load("tone", long_tone(app))
+    handle = mixer.play("tone", pan=-1.0)
+    handle.pan = 1.0
+    assert handle.pan == 1.0
+    assert handle.levels == pytest.approx((1.0, 0.0))
+    app.step(DEFAULT_GLIDE / 2)
+    assert handle.levels == pytest.approx(pan_volumes(0.0))
+    app.step(DEFAULT_GLIDE / 2)
+    assert handle.levels == pytest.approx((0.0, 1.0))
+
+
+def test_volume_slides_instead_of_jumping(app, mixer):
+    mixer.load("tone", long_tone(app))
+    handle = mixer.play("tone", volume=1.0)
+    handle.volume = 0.0
+    app.step(DEFAULT_GLIDE / 2)
+    assert handle.levels == pytest.approx(pan_volumes(0.0, 0.5))
+    app.step(DEFAULT_GLIDE)
+    assert handle.levels == pytest.approx((0.0, 0.0))
+
+
+def test_handle_can_ask_for_its_own_glide(app, mixer):
+    mixer.load("tone", long_tone(app))
+    handle = mixer.play("tone", pan=-1.0)
+    handle.set_pan(1.0, glide=0)
+    assert handle.levels == pytest.approx((0.0, 1.0))
+    handle.set_volume(0.0, glide=1.0)
+    app.step(0.5)
+    assert handle.levels == pytest.approx((0.0, 0.5))
+
+
+def test_bus_volume_slides(app, mixer):
+    mixer.load("tone", long_tone(app))
+    handle = mixer.play("tone", bus="ambience", pan=1.0)
+    mixer.set_bus_volume("ambience", 0.0)
+    assert mixer.bus_volume("ambience") == 0.0
+    assert handle.levels == pytest.approx((0.0, 1.0))
+    app.step(DEFAULT_GLIDE / 2)
+    assert handle.levels == pytest.approx((0.0, 0.5))
+    app.step(DEFAULT_GLIDE / 2)
+    assert handle.levels == pytest.approx((0.0, 0.0))
+
+
+def test_bus_glide_of_zero_jumps(app, mixer):
+    mixer.load("tone", long_tone(app))
+    handle = mixer.play("tone", bus="music", pan=1.0)
+    mixer.set_bus_volume("music", 0.5, glide=0)
+    assert handle.levels == pytest.approx((0.0, 0.5))
+
+
+def test_new_sound_starts_at_its_levels(app, mixer):
+    mixer.load("tone", long_tone(app))
+    handle = mixer.play("tone", volume=0.4, pan=1.0)
+    assert handle.levels == pytest.approx((0.0, 0.4))
 
 
 def test_every_bus_exists(mixer):
@@ -258,5 +357,6 @@ def test_without_a_sound_device_play_is_quiet_but_logged():
     assert not handle.is_playing
     handle.volume = 0.5
     handle.pan = 0.3
+    mixer.update(DEFAULT_GLIDE)
     handle.stop()
     assert mixer.history == ["blip"]
