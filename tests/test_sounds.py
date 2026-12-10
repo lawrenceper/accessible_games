@@ -116,6 +116,12 @@ def test_unknown_sound_is_an_error(app):
         app.sounds.entry("nope")
 
 
+def test_playing_before_the_game_starts_says_why(app):
+    app.sounds.register("blip", blip)
+    with pytest.raises(RuntimeError, match="only made when the game starts"):
+        app.sounds.play("blip")
+
+
 def test_unknown_bus_is_an_error(app):
     with pytest.raises(ValueError):
         app.sounds.register("blip", blip, bus="loud")

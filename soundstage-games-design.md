@@ -296,6 +296,8 @@ Rendering every sound at startup could take a while on a Raspberry Pi, so render
 
 Each cached sound is stored under a key made from a hash of its recipe, its seed and the sample rate. If a recipe changes, or the mixer starts at a different sample rate, the key no longer matches and the sound renders fresh on its own, so the cache never plays a stale copy. Since every recipe is seeded, a cached sound is exactly what a fresh render would make. WAV-file sounds don't need caching, since they're loaded and resampled once anyway.
 
+How it's built (December 10, 2026): the files live in a cache folder inside .soundstage. Built-in sounds are split by the first part of their name, so the ui sounds go in builtin-ui.npz and the footsteps get their own builtin-footstep.npz, which Lawrence asked for since footsteps are the biggest group and a .npz has to be rewritten whole. Each game's file is game- plus its title. A recipe's fingerprint covers the whole Python file it's written in plus the Synth's code, so changing a helper in the same file counts. A helper in a different file of the game doesn't, and deleting the cache folder starts fresh. Saving drops waves no sound asked for, so old versions don't pile up. A broken or unsaveable cache never stops a game: it prints a note and renders instead.
+
 ## Recorder
 
 Good for streaming to YouTube or playing in a podcast, the built-in recorder records timed events, pan information and audio metadata, as well as the game's spoken phrases, so the user's gameplay can be recorded. See the accessible survival game for an existing example. No keystrokes are ever recorded, only exact time events and the data necessary to reconstruct an audio clip with NUMPY.

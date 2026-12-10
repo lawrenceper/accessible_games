@@ -29,6 +29,7 @@ import os
 
 import pygame
 
+from .cache import SoundCache
 from .keys import KeyEvent, translate
 from .mixer import DEFAULT_SAMPLE_RATE, Mixer
 from .sounds import SoundRegistry
@@ -67,6 +68,7 @@ class App:
         headless=False,
         fps=60,
         sample_rate=DEFAULT_SAMPLE_RATE,
+        cache_folder=None,
     ):
         """
         title, artist, copyright and license describe the game, which
@@ -76,6 +78,10 @@ class App:
         or a RecordingSpeaker in headless mode.
 
         sample_rate is how many samples a second the Mixer and Synth use.
+
+        cache_folder is where made sounds are kept so the next start is
+        quick, ~/.soundstage/cache if left out. Headless games don't use
+        a cache unless given a folder, so tests never touch the real one.
         """
 
         self.title = title
@@ -90,7 +96,10 @@ class App:
         self._speaker = speaker
         self.mixer = Mixer(sample_rate)
         self.synth = Synth(sample_rate)
-        self.sounds = SoundRegistry(self.mixer, self.synth)
+        cache = None
+        if cache_folder is not None or not headless:
+            cache = SoundCache(cache_folder)
+        self.sounds = SoundRegistry(self.mixer, self.synth, cache, game_name=title)
         self.sounds.register(
             READY_SOUND,
             ready_chime,

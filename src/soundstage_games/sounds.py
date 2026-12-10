@@ -41,7 +41,8 @@ and a description (a sentence for the "learn game sounds" menu), plus
 the bus it plays on and its volume.
 
 Sounds are made when the game starts, all at once, and handed to the
-Mixer. A sound registered after that is made right away.
+Mixer. A sound registered after that is made right away. Recipes are
+kept in the sound cache (see cache.py), so the next start is quick.
 """
 
 import random
@@ -49,6 +50,7 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
+from .cache import file_name, recipe_fingerprint, wave_key
 from .mixer import BUSES
 
 # How many of the most recently played variants are skipped when picking
@@ -73,9 +75,16 @@ class SoundEntry:
 
 
 class SoundRegistry:
-    def __init__(self, mixer, synth):
+    def __init__(self, mixer, synth, cache=None, game_name="game"):
+        """
+        cache is a SoundCache, or None to make every sound fresh each
+        time. game_name picks the game's own cache file.
+        """
+
         self.mixer = mixer
         self.synth = synth
+        self.cache = cache
+        self.game_name = game_name
         self._entries = {}
         self._recent = {}
         self._rng = random.Random()
@@ -132,7 +141,7 @@ class SoundRegistry:
         self._entries[name] = entry
         self._recent.pop(name, None)
         if self._loaded:
-            self._load(entry)
+            self._make([entry], keep_others=True)
 
     def has(self, name):
         return name in self._entries
@@ -150,22 +159,69 @@ class SoundRegistry:
     # ---------- making the sounds ----------
 
     def load_all(self):
-        """Make every registered sound and hand it to the Mixer. The App calls this."""
-        for entry in self._entries.values():
-            self._load(entry)
+        """
+        Make every registered sound, or read it from the cache, and hand
+        it to the Mixer. The App calls this when the game starts.
+        """
+
+        self._make(list(self._entries.values()), keep_others=False)
         self._loaded = True
 
-    def _load(self, entry):
-        if callable(entry.source):
-            waves = [
-                entry.source(self.synth, entry.seed + number)
-                for number in range(entry.variants)
-            ]
-        elif isinstance(entry.source, list):
-            waves = entry.source
-        else:
-            waves = [entry.source]
-        self.mixer.load(entry.name, waves)
+    def _make(self, entries, keep_others):
+        """
+        Hand these entries' waves to the Mixer. Recipes are gathered up by
+        cache file, so each file is read once and saved at most once.
+        """
+
+        # For each cache file: key -> how to make that wave.
+        jobs = {}
+        # For each entry: the list of (cache file, key) for its variants,
+        # or None for a variant that's made fresh with no cache.
+        plans = {}
+        for entry in entries:
+            if not callable(entry.source):
+                continue
+            fingerprint = recipe_fingerprint(entry.source)
+            plan = []
+            for seed in range(entry.seed, entry.seed + entry.variants):
+                make = self._maker(entry.source, seed)
+                if self.cache is None or fingerprint is None:
+                    plan.append(make)
+                    continue
+                key = wave_key(fingerprint, seed, self.synth.sample_rate)
+                cache_file = self._cache_file(entry)
+                jobs.setdefault(cache_file, {})[key] = make
+                plan.append((cache_file, key))
+            plans[entry.name] = plan
+
+        waves_by_file = {
+            cache_file: self.cache.make_all(cache_file, wanted, keep_others)
+            for cache_file, wanted in jobs.items()
+        }
+
+        for entry in entries:
+            if entry.name in plans:
+                waves = []
+                for step in plans[entry.name]:
+                    if callable(step):
+                        waves.append(step())
+                    else:
+                        cache_file, key = step
+                        waves.append(waves_by_file[cache_file][key])
+            elif isinstance(entry.source, list):
+                waves = entry.source
+            else:
+                waves = [entry.source]
+            self.mixer.load(entry.name, waves)
+
+    def _maker(self, recipe, seed):
+        return lambda: recipe(self.synth, seed)
+
+    def _cache_file(self, entry):
+        """Which cache file a sound lives in (see cache.py)."""
+        if entry.builtin:
+            return "builtin-" + file_name(entry.name.split(".")[0])
+        return "game-" + file_name(self.game_name)
 
     # ---------- playing ----------
 
@@ -179,6 +235,12 @@ class SoundRegistry:
         """
 
         entry = self.entry(name)
+        if not self._loaded:
+            raise RuntimeError(
+                f"the sound {name!r} is registered, but sounds are only made "
+                "when the game starts, so it can't play until app.start() or "
+                "app.run() has been called"
+            )
         return self.mixer.play(
             name,
             bus=entry.bus,
