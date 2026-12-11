@@ -43,9 +43,11 @@ class AccessibleObject:
 
     @property
     def spoken_description(self):
+        # Each part starts with a capital letter so screen readers pause between
+        # them. Only the first letter changes, so "Play Music" and "OK" stay as is.
         return ". ".join(
             [
-                i.capitalize()
+                i[0].upper() + i[1:]
                 for i in (
                     self.name,
                     self.role,
