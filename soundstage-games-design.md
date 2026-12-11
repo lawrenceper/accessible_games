@@ -334,6 +334,8 @@ The framework defines its own key names (like up, down, enter, escape, space, le
 
 Settings key (decided in 0.6.1): Command plus Comma on macOS, or Control plus Comma on Windows and Linux, opens the Soundstage settings dialog from any screen. This is the framework's own settings (speech, buses, captions, text-only mode, sound theme and so on), shared by every game, not a game's own settings. If a GameArea or Console is running, the game pauses first, the same as opening Settings from the pause menu, and closing the settings dialog returns to wherever the player was.
 
+Key repeat (decided December 11, 2026): holding a key does nothing extra for the first second. After that, it repeats every 0.25 seconds. Once it has been repeating for 5 seconds, it speeds up to every 0.125 seconds, so long lists scroll faster the longer the key is held. In menus, repeated moves still play their sounds, the move click and the wrap sound, but don't speak each item. Only when the player lets go of the key is the item they landed on spoken, so held arrows never pile up speech.
+
 ## Settings and saving
 
 A framework-level settings.json file, kept in a hidden .soundstage folder in the player's home folder, stores speech rate, volume, bus volumes, verbosity, caption view and sound caption settings, text-only mode, the sound theme, and the Console's history and output limits, shared across every game built on the framework so players set them once. The same .soundstage folder also holds the sound cache (see the Sound Kit). Games can also store their own settings.json and save data through a simple helper.

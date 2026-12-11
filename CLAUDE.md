@@ -50,7 +50,7 @@ The project runs on Python 3.14 locally but supports 3.11 and newer, for the Ras
 
 Always ask Lawrence before committing, because a hook auto-pushes every commit to GitHub. Use the pre-commit-lint-and-review skill: lint, commit his real changes, then run ruff format and commit any formatting changes separately as "Format code with Ruff". Every commit message includes an AI disclosure line. Never commit .DS_Store.
 
-## What's built so far (updated December 10, 2026)
+## What's built so far (updated December 11, 2026)
 
 Phase one core is done:
 
@@ -84,13 +84,13 @@ examples/ui_sounds_demo.py lists every ui sound: up and down say each caption, E
 
 examples/sound_demo.py registers every sound as a recipe and plays the running game's menu blips, a bell, a falling whistle, a knock with reverb, a gravel footstep with 8 never-repeating variants on the 8 key, and a looping wind that the arrows pan and the ambience bus turns up and down.
 
-Groundwork for later phases (December 11, 2026): src/soundstage_games/typed.py has Typed, a descriptor that only accepts one type and raises a TypeError naming the attribute and the type it got. Phase three's AccessibleObject will use it so names and descriptions are always strings. examples/typed_demo.py shows it catching mistakes, and tests/test_typed.py tests it. src/soundstage_games/settings.py is Lawrence's first draft of settings (a Setting base class with list, slider and true or false settings, and a Settings holder that saves and loads JSON), not wired into App yet. tests/test_settings.py tests it (December 11, 2026). One known issue is marked as an expected failure there: a slider whose range isn't a multiple of its step can never reach its maximum, because _snap rounds it back down, and Lawrence hasn't decided the fix yet.
+Groundwork for later phases (December 11, 2026): src/soundstage_games/typed.py has Typed, a descriptor that only accepts one type and raises a TypeError naming the attribute and the type it got. Phase three's AccessibleObject will use it so names and descriptions are always strings. examples/typed_demo.py shows it catching mistakes, and tests/test_typed.py tests it. src/soundstage_games/accessible_object.py is Lawrence's AccessibleObject draft, now with the object tree (December 11, 2026): parent, children (a tuple, changed only through add_child and remove_child, which move a child from an old parent and refuse loops), ancestors for F2, and descriptive_position worked out from the parent as "3 of 7" instead of passed in. spoken_description joins name, role, value and position with periods and uppercases only each part's first letter, because screen readers don't pause before a lowercase sentence. tests/test_accessible_object.py tests it. The frame timing test in tests/test_app.py prints its timings and warns instead of failing, since GitHub's shared machines are sometimes slow. src/soundstage_games/settings.py is Lawrence's first draft of settings (a Setting base class with list, slider and true or false settings, and a Settings holder that saves and loads JSON), not wired into App yet. tests/test_settings.py tests it (December 11, 2026). One known issue is marked as an expected failure there: a slider whose range isn't a multiple of its step can never reach its maximum, because _snap rounds it back down, and Lawrence hasn't decided the fix yet.
 
 tools/speech_event_demo.py is the standalone pyttsx3 event tester from the phase one learning item. Speech interrupts cleanly on macOS.
 
 ## What's next
 
-Still open from phase one: the caption view, F1 help, F2 where am I, F3 mute, the settings key (primary plus comma), settings.json in ~/.soundstage, and possibly key repeat for held arrows (not decided yet). Several of these lean on later phases.
+Still open from phase one: the caption view, F1 help, F2 where am I, F3 mute, the settings key (primary plus comma), settings.json in ~/.soundstage, and key repeat, decided December 11, 2026 (see Keys and input in the design doc): wait 1 second, repeat every 0.25 seconds, then every 0.125 after 5 seconds of repeating; menus play their move and wrap sounds on each repeat but only speak the item when the key is let go. Several of these lean on later phases.
 
 Lawrence liked the 0.1 second glide by ear on macOS. Phase two's last step is tuning the built-in ui sounds by Lawrence's ear with examples/ui_sounds_demo.py, on macOS and the Pi. Then phase three, AccessibleObject and the Menu. Lawrence still needs to listen to examples/sound_demo.py on the Pi, and to the new footstep variants.
 
