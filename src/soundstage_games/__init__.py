@@ -14,11 +14,25 @@ from importlib.metadata import version
 # pyproject.toml is the one place the version is written down.
 __version__ = version("soundstage-games")
 
-from .app import App
+from .accessible_object import AccessibleObject, Menu, MenuItem, Submenu
+from .app import App, Timer
 from .keys import KeyEvent
 from .mixer import Handle, Mixer
 from .screens import Screen
 from .sounds import SoundRegistry
 from .synth import Synth
 
-__all__ = ["App", "Handle", "KeyEvent", "Mixer", "Screen", "SoundRegistry", "Synth"]
+__all__ = [
+    "AccessibleObject",
+    "App",
+    "Handle",
+    "KeyEvent",
+    "Menu",
+    "MenuItem",
+    "Mixer",
+    "Screen",
+    "SoundRegistry",
+    "Submenu",
+    "Synth",
+    "Timer",
+]

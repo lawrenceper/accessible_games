@@ -224,3 +224,146 @@ def test_macos_waits_in_the_run_loop(app):
 @pytest.mark.skipif(sys.platform == "darwin", reason="other systems have no run loop")
 def test_other_systems_use_pygames_clock():
     assert macos_run_loop() is None
+
+
+# ---------- timers ----------
+
+
+def test_a_timer_calls_its_function_once_its_time_is_up(app):
+    app.start()
+    rang = []
+    app.after(0.5, lambda: rang.append("ring"))
+    app.step(0.3)
+    assert rang == []
+    app.step(0.3)
+    assert rang == ["ring"]
+    app.step(1.0)
+    assert rang == ["ring"]
+
+
+def test_a_cancelled_timer_never_calls_its_function(app):
+    app.start()
+    rang = []
+    timer = app.after(0.5, lambda: rang.append("ring"))
+    app.step(0.3)
+    timer.cancel()
+    timer.cancel()
+    app.step(1.0)
+    assert rang == []
+    assert not timer.waiting
+
+
+def test_finished_and_cancelled_timers_are_dropped(app):
+    app.start()
+    app.after(0.1, lambda: None)
+    app.after(5.0, lambda: None).cancel()
+    app.step(0.2)
+    assert app._timers == []
+
+
+def test_a_timer_made_by_a_timer_starts_on_the_next_frame(app):
+    app.start()
+    rang = []
+
+    def first():
+        rang.append("first")
+        app.after(0.0, lambda: rang.append("second"))
+
+    app.after(0.1, first)
+    app.step(0.2)
+    assert rang == ["first"]
+    app.step(0.016)
+    assert rang == ["first", "second"]
+
+
+def test_timers_work_without_frames_through_update_timers(app):
+    rang = []
+    app.after(1.0, lambda: rang.append("ring"))
+    app.update_timers(1.0)
+    assert rang == ["ring"]
+
+
+def test_pop_says_a_prefix_before_the_screen_underneath(app):
+    app.push(Screen("Main"))
+    app.push(Screen("Options"))
+    app.pop("Menu closed")
+    assert app.speaker.last == "Menu closed. Main"
+
+
+# ---------- key repeat ----------
+
+
+class RecordingScreen(Screen):
+    """Remembers every key event and release it gets."""
+
+    def __init__(self):
+        super().__init__("Recorder")
+        self.events = []
+        self.released = []
+
+    def handle_key(self, event):
+        self.events.append(event)
+        return True
+
+    def key_released(self, key):
+        self.released.append(key)
+
+
+def test_holding_a_key_repeats_it(app):
+    app.start()
+    screen = RecordingScreen()
+    app.push(screen)
+    app.hold("down")
+    app.step(0.5)
+    app.step(0.5)
+    app.step(0.25)
+    assert [event.repeat for event in screen.events] == [False, True, True]
+    app.release("down")
+    app.step(5.0)
+    assert len(screen.events) == 3
+    assert screen.released == ["down"]
+
+
+def test_a_quick_press_never_repeats(app):
+    app.start()
+    screen = RecordingScreen()
+    app.push(screen)
+    app.press("down")
+    app.step(5.0)
+    assert len(screen.events) == 1
+
+
+def test_real_pygame_key_up_stops_the_repeat(app):
+    app.start()
+    screen = RecordingScreen()
+    app.push(screen)
+    pygame.event.post(
+        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN, mod=0, unicode="")
+    )
+    app.step(0.016)
+    app.step(1.0)
+    pygame.event.post(pygame.event.Event(pygame.KEYUP, key=pygame.K_DOWN, mod=0))
+    app.step(0.016)
+    app.step(5.0)
+    assert [event.repeat for event in screen.events] == [False, True]
+    assert screen.released == ["down"]
+
+
+def test_losing_window_focus_stops_the_repeat(app):
+    app.start()
+    screen = RecordingScreen()
+    app.push(screen)
+    app.hold("down")
+    pygame.event.post(pygame.event.Event(pygame.WINDOWFOCUSLOST))
+    app.step(5.0)
+    assert len(screen.events) == 1
+
+
+def test_holding_escape_only_goes_back_once(app):
+    app.start()
+    app.push(Screen("Main"))
+    app.push(Screen("Middle"))
+    app.push(Screen("Top"))
+    app.hold("escape")
+    app.step(2.0)
+    assert [screen.title for screen in app.screens] == ["Main", "Middle"]

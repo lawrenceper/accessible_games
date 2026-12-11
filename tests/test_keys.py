@@ -55,3 +55,66 @@ def test_primary_is_command_on_mac_and_control_elsewhere(monkeypatch):
 def test_modifier_keys_on_their_own():
     assert translate(pygame.K_LCTRL).is_modifier
     assert not translate(pygame.K_c).is_modifier
+
+
+# ---------- key repeat ----------
+
+
+def held_repeats(steps, seconds=0.125):
+    """Hold down for steps frames of seconds each, returning repeats per frame."""
+    repeater = keys.KeyRepeat()
+    repeater.press(KeyEvent("down"))
+    return [len(repeater.update(seconds)) for _ in range(steps)]
+
+
+def test_nothing_repeats_in_the_first_second():
+    assert sum(held_repeats(7)) == 0
+    assert held_repeats(8)[-1] == 1
+
+
+def test_repeats_come_every_quarter_second_then_every_eighth():
+    repeater = keys.KeyRepeat()
+    repeater.press(KeyEvent("down"))
+    assert len(repeater.update(1.0)) == 1
+    # Five seconds of repeating at a quarter second: 20 more.
+    assert len(repeater.update(5.0)) == 20
+    # Then twice as fast.
+    assert len(repeater.update(1.0)) == 8
+
+
+def test_repeats_are_marked_and_keep_modifiers():
+    repeater = keys.KeyRepeat()
+    repeater.press(KeyEvent("down", shift=True))
+    (repeat,) = repeater.update(1.0)
+    assert repeat == KeyEvent("down", shift=True, repeat=True)
+
+
+def test_releasing_the_held_key_stops_it():
+    repeater = keys.KeyRepeat()
+    repeater.press(KeyEvent("down"))
+    assert not repeater.release("up")
+    assert repeater.release("down")
+    assert repeater.update(5.0) == []
+
+
+def test_a_new_key_takes_over_and_starts_the_wait_again():
+    repeater = keys.KeyRepeat()
+    repeater.press(KeyEvent("down"))
+    repeater.update(0.9)
+    repeater.press(KeyEvent("up"))
+    assert repeater.update(0.9) == []
+    assert [event.key for event in repeater.update(0.1)] == ["up"]
+
+
+def test_modifiers_never_repeat_or_interrupt_a_held_key():
+    repeater = keys.KeyRepeat()
+    repeater.press(KeyEvent("down"))
+    repeater.press(KeyEvent("shift"))
+    assert [event.key for event in repeater.update(1.0)] == ["down"]
+
+
+def test_stop_forgets_the_held_key():
+    repeater = keys.KeyRepeat()
+    repeater.press(KeyEvent("down"))
+    repeater.stop()
+    assert repeater.update(5.0) == []

@@ -23,7 +23,7 @@ Keys not in this list are ignored for now.
 """
 
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pygame
 
@@ -37,7 +37,9 @@ class KeyEvent:
 
     key is the framework's name for the key. text is the character it
     typed, if any, which text boxes will use later. The four flags say
-    which modifiers were held.
+    which modifiers were held. repeat is True when the key is being held
+    down and this press is a repeat (see KeyRepeat), so a screen can
+    treat repeats differently, like a menu moving without speaking.
     """
 
     key: str
@@ -46,6 +48,7 @@ class KeyEvent:
     control: bool = False
     alt: bool = False
     command: bool = False
+    repeat: bool = False
 
     @property
     def primary(self):
@@ -60,6 +63,70 @@ class KeyEvent:
     def is_modifier(self):
         """True when this press is just a modifier key on its own."""
         return self.key in ("shift", "control", "alt", "command")
+
+
+# Key repeat timing, decided December 11, 2026.
+REPEAT_DELAY = 1.0  # seconds held before the first repeat
+REPEAT_INTERVAL = 0.25  # seconds between repeats at first
+FAST_REPEAT_AFTER = 5.0  # seconds of repeating before it speeds up
+FAST_REPEAT_INTERVAL = 0.125  # seconds between repeats once it's fast
+
+
+class KeyRepeat:
+    """
+    Makes a held key press again and again, like holding a key in a
+    text editor.
+
+    Holding a key does nothing extra for the first second. Then it
+    repeats every quarter second, and once it has been repeating for
+    five seconds it speeds up to every eighth of a second, so long lists
+    scroll faster the longer the key is held. Only one key repeats at a
+    time, the last one pressed, and lone modifier keys never repeat.
+
+    It's a metronome that only ticks while a finger is on the key: the
+    App tells it when keys go down and up, moves it along each frame
+    with update(seconds), and gets back the repeat presses that are due.
+    """
+
+    def __init__(self):
+        self.held = None
+        self._seconds_held = 0.0
+        self._next_repeat = REPEAT_DELAY
+
+    def press(self, event):
+        """A key went down. It becomes the held key, unless it's a modifier."""
+        if event.is_modifier:
+            return
+        self.held = event
+        self._seconds_held = 0.0
+        self._next_repeat = REPEAT_DELAY
+
+    def release(self, key):
+        """
+        A key came up. Returns True if it was the held key, which stops
+        repeating.
+        """
+
+        if self.held is None or self.held.key != key:
+            return False
+        self.held = None
+        return True
+
+    def stop(self):
+        """Forget the held key, like when the window loses focus."""
+        self.held = None
+
+    def update(self, seconds):
+        """Move time along and return a list of the repeat presses due."""
+        if self.held is None:
+            return []
+        self._seconds_held += seconds
+        repeats = []
+        while self._seconds_held >= self._next_repeat:
+            repeats.append(replace(self.held, repeat=True))
+            fast = self._next_repeat >= REPEAT_DELAY + FAST_REPEAT_AFTER
+            self._next_repeat += FAST_REPEAT_INTERVAL if fast else REPEAT_INTERVAL
+        return repeats
 
 
 def _build_names():

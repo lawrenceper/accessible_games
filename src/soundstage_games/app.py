@@ -32,7 +32,7 @@ import time
 import pygame
 
 from .cache import SoundCache
-from .keys import KeyEvent, translate
+from .keys import KeyEvent, KeyRepeat, translate
 from .mixer import DEFAULT_SAMPLE_RATE, Mixer
 from .sounds import SoundRegistry
 from .speech import RecordingSpeaker, default_speaker
@@ -89,6 +89,32 @@ def wait_in_run_loop(run_loop, deadline):
             time.sleep(left)
 
 
+class Timer:
+    """
+    A note to do something later, made by App.after.
+
+    It's like a kitchen timer: set it for some seconds, and when it
+    runs out, it calls its function. The App winds every timer down a
+    little each frame. cancel() stops it ringing, which is how a hint
+    gets skipped when the player has already arrowed away.
+    """
+
+    def __init__(self, seconds, callback):
+        self.seconds_left = seconds
+        self.callback = callback
+        self.cancelled = False
+        self.finished = False
+
+    @property
+    def waiting(self):
+        """True until the timer has rung or been cancelled."""
+        return not (self.cancelled or self.finished)
+
+    def cancel(self):
+        """Stop the timer from ever calling its function. Safe to call twice."""
+        self.cancelled = True
+
+
 class App:
     def __init__(
         self,
@@ -135,6 +161,8 @@ class App:
         register_ui_sounds(self.sounds)
 
         self.screens = []
+        self._timers = []
+        self.key_repeat = KeyRepeat()
         self.running = False
         self._started = False
         self._clock = None
@@ -155,10 +183,14 @@ class App:
         screen.on_pushed()
         screen.announce()
 
-    def pop(self):
+    def pop(self, prefix=""):
         """
         Take the top screen off and re-announce the one underneath.
         Popping the last screen ends the game.
+
+        prefix, if given, is said first in the same breath as the
+        re-announcement, like "Menu closed. Options. Menu item. 2 of 3",
+        so the new announcement doesn't cut it off.
         """
 
         if not self.screens:
@@ -168,9 +200,43 @@ class App:
         screen.on_popped()
         if self.top is None:
             self.quit()
+        elif prefix:
+            self.top.announce(prefix)
         else:
             self.top.announce()
         return screen
+
+    # ---------- timers ----------
+
+    def after(self, seconds, callback):
+        """
+        Call callback (a function that takes nothing) once, seconds from
+        now, unless it's cancelled first. Returns the Timer, so the
+        caller can cancel() it.
+
+        Time only moves when frames run, so in tests, app.step(seconds)
+        moves timers along too.
+        """
+
+        timer = Timer(seconds, callback)
+        self._timers.append(timer)
+        return timer
+
+    def update_timers(self, seconds):
+        """
+        Wind every waiting timer down by seconds, and call the ones that
+        run out. step() does this each frame. A timer made by another
+        timer's function starts counting on the next frame.
+        """
+
+        for timer in list(self._timers):
+            if not timer.waiting:
+                continue
+            timer.seconds_left -= seconds
+            if timer.seconds_left <= 0:
+                timer.finished = True
+                timer.callback()
+        self._timers = [timer for timer in self._timers if timer.waiting]
 
     # ---------- speech ----------
 
@@ -186,25 +252,53 @@ class App:
 
     def press(self, key, text="", **modifiers):
         """
-        Simulate a key press, as if the player typed it. Mostly for
-        tests, like app.press("down") or app.press("s", control=True).
+        Simulate a quick key press and release, as if the player tapped
+        it. Mostly for tests, like app.press("down") or
+        app.press("s", control=True).
+        """
+
+        self.hold(key, text, **modifiers)
+        self.release(key)
+
+    def hold(self, key, text="", **modifiers):
+        """
+        Simulate a key going down and staying down, for testing key
+        repeat. Run frames with step(seconds) to let it repeat, then
+        call release(key).
         """
 
         self.handle_key(KeyEvent(key, text, **modifiers))
+
+    def release(self, key):
+        """Simulate a key coming back up."""
+        self.handle_key_up(key)
 
     def handle_key(self, event):
         """
         Send a KeyEvent through the framework.
 
         Control on its own silences speech from anywhere, like a real
-        screen reader. Everything else goes to the top screen.
+        screen reader. Everything else goes to the top screen. A fresh
+        press (not a repeat) also becomes the key that repeats if held.
         """
 
+        if not event.repeat:
+            self.key_repeat.press(event)
         if event.key == "control":
             self.speaker.silence()
             return
         if self.top is not None:
             self.top.handle_key(event)
+
+    def handle_key_up(self, key):
+        """
+        A key came up. If it was the held, repeating key, it stops, and
+        the top screen hears about it through key_released, so a menu
+        can speak the item the player landed on.
+        """
+
+        if self.key_repeat.release(key) and self.top is not None:
+            self.top.key_released(key)
 
     # ---------- running ----------
 
@@ -257,8 +351,9 @@ class App:
 
     def step(self, seconds):
         """
-        Run one frame: read pygame events, pump speech, slide any volume
-        or pan glides along, and update the top screen. Tests can call
+        Run one frame: read pygame events, repeat a held key, pump
+        speech, slide any volume or pan glides along, ring any timers that are due, and update
+        the top screen. Tests can call
         this directly to move time forward.
         """
 
@@ -273,9 +368,21 @@ class App:
                 key_event = translate(event.key, event.mod, event.unicode)
                 if key_event is not None:
                     self.handle_key(key_event)
+            elif event.type == pygame.KEYUP:
+                key_event = translate(event.key, event.mod)
+                if key_event is not None:
+                    self.handle_key_up(key_event.key)
+            elif event.type == pygame.WINDOWFOCUSLOST:
+                # The key-up would go to another app, so stop repeating
+                # now instead of scrolling forever.
+                self.key_repeat.stop()
+
+        for repeat in self.key_repeat.update(seconds):
+            self.handle_key(repeat)
 
         self.speaker.pump()
         self.mixer.update(seconds)
+        self.update_timers(seconds)
         if self.top is not None:
             self.top.update(seconds)
 
