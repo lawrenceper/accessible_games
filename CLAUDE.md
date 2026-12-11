@@ -84,6 +84,8 @@ examples/ui_sounds_demo.py lists every ui sound: up and down say each caption, E
 
 examples/sound_demo.py registers every sound as a recipe and plays the running game's menu blips, a bell, a falling whistle, a knock with reverb, a gravel footstep with 8 never-repeating variants on the 8 key, and a looping wind that the arrows pan and the ambience bus turns up and down.
 
+Groundwork for later phases (December 11, 2026): src/soundstage_games/typed.py has Typed, a descriptor that only accepts one type and raises a TypeError naming the attribute and the type it got. Phase three's AccessibleObject will use it so names and descriptions are always strings. examples/typed_demo.py shows it catching mistakes, and tests/test_typed.py tests it. src/soundstage_games/settings.py is Lawrence's first draft of settings (a Setting base class with list, slider and true or false settings, and a Settings holder that saves and loads JSON), not wired into App yet and not tested yet.
+
 tools/speech_event_demo.py is the standalone pyttsx3 event tester from the phase one learning item. Speech interrupts cleanly on macOS.
 
 ## What's next
