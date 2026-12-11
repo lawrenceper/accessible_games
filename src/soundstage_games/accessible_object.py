@@ -34,6 +34,6 @@ class AccessibleObject(object):
 
 # Example use
 
-if __name__ = = "__main__":
+if __name__ == "__main__":
     checkbox = AccessibleObject("Play Music", "checkbox", "checked")
     print(checkbox.spoken_description)
