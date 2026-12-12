@@ -26,24 +26,53 @@ _LIMIT = Decimal(10) ** 33
 @total_ordering
 class Number:
     ONES = (
-        "zero", "one", "two", "three", "four",
-        "five", "six", "seven", "eight", "nine",
-        "ten", "eleven", "twelve", "thirteen",
-        "fourteen", "fifteen", "sixteen",
-        "seventeen", "eighteen", "nineteen"
+        "zero",
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "seven",
+        "eight",
+        "nine",
+        "ten",
+        "eleven",
+        "twelve",
+        "thirteen",
+        "fourteen",
+        "fifteen",
+        "sixteen",
+        "seventeen",
+        "eighteen",
+        "nineteen",
     )
 
     TENS = (
-        "", "", "twenty", "thirty", "forty",
-        "fifty", "sixty", "seventy", "eighty",
-        "ninety"
+        "",
+        "",
+        "twenty",
+        "thirty",
+        "forty",
+        "fifty",
+        "sixty",
+        "seventy",
+        "eighty",
+        "ninety",
     )
 
     SCALES = (
-        "", "thousand", "million", "billion",
-        "trillion", "quadrillion", "quintillion",
-        "sextillion", "septillion", "octillion",
-        "nonillion"
+        "",
+        "thousand",
+        "million",
+        "billion",
+        "trillion",
+        "quadrillion",
+        "quintillion",
+        "sextillion",
+        "septillion",
+        "octillion",
+        "nonillion",
     )
 
     def __init__(self, value):
@@ -65,9 +94,7 @@ class Number:
             value = str(value)
 
         if not isinstance(value, (int, str, Decimal)):
-            raise TypeError(
-                "Number requires an int, float, str, or Decimal."
-            )
+            raise TypeError("Number requires an int, float, str, or Decimal.")
 
         try:
             result = Decimal(value)
