@@ -367,3 +367,24 @@ def test_holding_escape_only_goes_back_once(app):
     app.hold("escape")
     app.step(2.0)
     assert [screen.title for screen in app.screens] == ["Main", "Middle"]
+
+
+def test_an_after_speech_timer_waits_until_speech_ends(app):
+    rang = []
+    app.after(0.5, lambda: rang.append("ring"), after_speech=True)
+    app.speaker.speaking = True
+    app.update_timers(2.0)
+    assert rang == []
+    app.speaker.speaking = False
+    app.update_timers(0.4)
+    assert rang == []
+    app.update_timers(0.2)
+    assert rang == ["ring"]
+
+
+def test_a_plain_timer_ignores_speech(app):
+    rang = []
+    app.after(0.5, lambda: rang.append("ring"))
+    app.speaker.speaking = True
+    app.update_timers(0.6)
+    assert rang == ["ring"]

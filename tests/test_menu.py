@@ -210,13 +210,13 @@ def test_escape_closes_a_submenu_saying_menu_closed(app, main):
     assert sounds(app) == ["ui.menu.back"]
 
 
-def test_left_closes_a_submenu_without_saying_menu_closed(app, main):
+def test_left_closes_a_submenu_saying_menu_closed(app, main):
     app.press("down")
     app.press("enter")
     app.mixer.history.clear()
     app.press("left")
     assert app.top is main
-    assert app.speaker.last == "Options. Submenu. Two of three"
+    assert app.speaker.last == "Menu closed. Options. Submenu. Two of three"
     assert sounds(app) == ["ui.menu.back"]
 
 
@@ -318,6 +318,29 @@ def test_opening_a_submenu_cancels_the_parent_hint(app):
     app.press("enter")
     app.step(5.0)
     assert "Opens a submenu" not in app.speaker.history
+
+
+def test_a_hint_waits_for_speech_to_finish_first(app, hinted):
+    app.speaker.speaking = True
+    app.step(5.0)
+    assert "Press Enter to start" not in app.speaker.history
+    # Speech ends, and only then does the 0.8 second countdown start.
+    app.speaker.speaking = False
+    app.step(0.5)
+    assert "Press Enter to start" not in app.speaker.history
+    app.step(0.4)
+    assert app.speaker.last == "Press Enter to start"
+
+
+def test_speech_starting_again_restarts_the_hint_countdown(app, hinted):
+    app.step(0.5)
+    app.speaker.speaking = True
+    app.step(1.0)
+    app.speaker.speaking = False
+    app.step(0.5)
+    assert "Press Enter to start" not in app.speaker.history
+    app.step(0.4)
+    assert app.speaker.last == "Press Enter to start"
 
 
 # ---------- key repeat ----------

@@ -135,16 +135,27 @@ class RecordingSpeaker(Speaker):
 
     Everything it's asked to say lands in history, and it counts how
     many times it was silenced, so tests can check interrupts too.
+
+    It never really talks, so is_speaking is False unless a test sets
+    speaking to True to pretend speech is still going. Silencing sets
+    it back to False, like stopping real speech would.
     """
 
     def __init__(self) -> None:
-        """Start with an empty history and no silences counted."""
+        """Start with an empty history, no silences counted, and quiet."""
         super().__init__()
         self.silence_count = 0
+        self.speaking = False
+
+    @property
+    def is_speaking(self) -> bool:
+        """True only while a test pretends speech is going."""
+        return self.speaking
 
     def _stop(self) -> None:
         """Count the silence instead of stopping anything."""
         self.silence_count += 1
+        self.speaking = False
 
 
 class Pyttsx3Speaker(Speaker):

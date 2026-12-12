@@ -113,18 +113,29 @@ class Timer:
     runs out, it calls its function. The App winds every timer down a
     little each frame. cancel() stops it ringing, which is how a hint
     gets skipped when the player has already arrowed away.
+
+    A timer made with after_speech=True doesn't start counting until
+    the game has stopped talking. If speech starts again before it
+    rings, it winds back to the start and waits again, so menu hints
+    always get a real pause after the item is read.
     """
 
-    def __init__(self, seconds: float, callback: Callable[[], None]) -> None:
+    def __init__(
+        self, seconds: float, callback: Callable[[], None], after_speech: bool = False
+    ) -> None:
         """
         Set a timer. Use App.after instead of making one directly.
 
         Args:
             seconds: How long until it rings.
             callback: The function to call, taking nothing.
+            after_speech: Whether to wait for speech to finish before
+                counting down.
         """
 
+        self.seconds = seconds
         self.seconds_left = seconds
+        self.after_speech = after_speech
         self.callback = callback
         self.cancelled = False
         self.finished = False
@@ -261,7 +272,9 @@ class App:
 
     # ---------- timers ----------
 
-    def after(self, seconds: float, callback: Callable[[], None]) -> Timer:
+    def after(
+        self, seconds: float, callback: Callable[[], None], after_speech: bool = False
+    ) -> Timer:
         """
         Call callback (a function that takes nothing) once, seconds from
         now, unless it's cancelled first. Returns the Timer, so the
@@ -273,12 +286,14 @@ class App:
         Args:
             seconds: How long to wait.
             callback: The function to call, taking nothing.
+            after_speech: True to start counting only once speech has
+                finished, starting over whenever speech starts again.
 
         Returns:
             The new Timer.
         """
 
-        timer = Timer(seconds, callback)
+        timer = Timer(seconds, callback, after_speech)
         self._timers.append(timer)
         return timer
 
@@ -294,6 +309,10 @@ class App:
 
         for timer in list(self._timers):
             if not timer.waiting:
+                continue
+            if timer.after_speech and self.speaker.is_speaking:
+                # Still talking, so the countdown hasn't started yet.
+                timer.seconds_left = timer.seconds
                 continue
             timer.seconds_left -= seconds
             if timer.seconds_left <= 0:

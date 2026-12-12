@@ -226,12 +226,13 @@ class Menu(Screen, AccessibleObject):
         A letter or digit  jump to the next item starting with it
         Enter            activate the item, or open its submenu
         Right Arrow      open the item's submenu
-        Left Arrow       close this submenu (a main menu ignores it)
-        Escape           close this submenu, saying "Menu closed"
+        Left Arrow       close this submenu, saying "Menu closed"
+        Escape           the same (a main menu ignores both)
 
     Opening says "{title} menu" and the first item. The item's hint, if it
-    has one, comes hint_wait_time seconds after the player lands on it, but
-    only if they're still there, so fast arrowing never hears hints.
+    has one, comes hint_wait_time seconds after the item has finished being
+    read, but only if the player is still there, so fast arrowing never
+    hears hints.
 
     Holding Up, Down or a letter repeats it (see keys.KeyRepeat). Each repeat
     plays its move or wrap sound without speaking, and the item the player
@@ -352,7 +353,7 @@ class Menu(Screen, AccessibleObject):
         self._cancel_hint()
 
         if event.key == "escape":
-            return self.close(escaped=True)
+            return self.close()
         if not self._children:
             return False
         if event.repeat:
@@ -372,7 +373,7 @@ class Menu(Screen, AccessibleObject):
         ):
             self.activate()
         elif event.key == "left":
-            return self.close(escaped=False)
+            return self.close()
         elif len(event.key) == 1 and not (event.control or event.command or event.alt):
             self.jump_to_letter(event.key)
         else:
@@ -459,13 +460,11 @@ class Menu(Screen, AccessibleObject):
             if item.on_activate is not None:
                 item.on_activate(item)
 
-    def close(self, escaped: bool) -> bool:
-        """Go back to the screen underneath, playing ui.menu.back. Leaving
-        with Escape says "Menu closed" first. The bottom menu never closes
-        this way, so a game can't be quit by accident.
-
-        Args:
-            escaped: True when the player pressed Escape.
+    def close(self) -> bool:
+        """Go back to the screen underneath, playing ui.menu.back and
+        saying "Menu closed" first. Escape and Left Arrow both do this.
+        The bottom menu never closes this way, so a game can't be quit by
+        accident.
 
         Returns:
             True if the menu closed, False for the bottom menu.
@@ -473,7 +472,7 @@ class Menu(Screen, AccessibleObject):
         if len(self.app.screens) < 2:
             return False
         self.app.sounds.play("ui.menu.back")
-        self.app.pop("Menu closed" if escaped else "")
+        self.app.pop("Menu closed")
         return True
 
     # ---------- focus and hints ----------
@@ -499,7 +498,8 @@ class Menu(Screen, AccessibleObject):
             self._landed_silently = True
 
     def _start_hint(self) -> None:
-        """Start the timer for the focused item's hint, if it has one."""
+        """Start the timer for the focused item's hint, if it has one. The
+        countdown starts once the item has finished being read."""
         self._cancel_hint()
         item = self.focused
         if item is None or not item.hint:
@@ -511,7 +511,9 @@ class Menu(Screen, AccessibleObject):
             if self.app.top is self and self.focused is item:
                 self.speak(item.hint, interrupt=False)
 
-        self._hint_timer = self.app.after(item.hint_wait_time, speak_hint)
+        self._hint_timer = self.app.after(
+            item.hint_wait_time, speak_hint, after_speech=True
+        )
 
     def _cancel_hint(self) -> None:
         """Stop the waiting hint timer, if there is one."""
