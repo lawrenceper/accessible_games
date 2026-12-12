@@ -150,6 +150,75 @@ class Timer:
         self.cancelled = True
 
 
+class Timers:
+    """
+    A group of Timers that wind down together.
+
+    The App keeps one for app.after, which always runs. A GameArea keeps
+    its own, which only runs while the game isn't paused, so a game's
+    timers stop when the pause menu opens.
+    """
+
+    def __init__(self) -> None:
+        """Start with no timers."""
+        self._timers: list[Timer] = []
+
+    def __len__(self) -> int:
+        """How many timers are still waiting."""
+        return sum(1 for timer in self._timers if timer.waiting)
+
+    def add(
+        self, seconds: float, callback: Callable[[], None], after_speech: bool = False
+    ) -> Timer:
+        """
+        Set a new timer in this group.
+
+        Args:
+            seconds: How long until it rings.
+            callback: The function to call, taking nothing.
+            after_speech: True to start counting only once speech has
+                finished, starting over whenever speech starts again.
+
+        Returns:
+            The new Timer, which can be cancelled.
+        """
+
+        timer = Timer(seconds, callback, after_speech)
+        self._timers.append(timer)
+        return timer
+
+    def update(self, seconds: float, is_speaking: Callable[[], bool]) -> None:
+        """
+        Wind every waiting timer down by seconds, and call the ones that
+        run out. A timer made by another timer's function starts
+        counting on the next update.
+
+        Args:
+            seconds: How much time has passed.
+            is_speaking: A function that says whether speech is still
+                going, for timers made with after_speech=True.
+        """
+
+        for timer in list(self._timers):
+            if not timer.waiting:
+                continue
+            if timer.after_speech and is_speaking():
+                # Still talking, so the countdown hasn't started yet.
+                timer.seconds_left = timer.seconds
+                continue
+            timer.seconds_left -= seconds
+            if timer.seconds_left <= 0:
+                timer.finished = True
+                timer.callback()
+        self._timers = [timer for timer in self._timers if timer.waiting]
+
+    def cancel_all(self) -> None:
+        """Cancel every waiting timer in the group."""
+        for timer in self._timers:
+            timer.cancel()
+        self._timers.clear()
+
+
 class App:
     """
     The Engine: owns pygame, the window, the main loop, speech, sound,
@@ -214,8 +283,10 @@ class App:
         register_ui_sounds(self.sounds)
 
         self.screens: list[Screen] = []
-        self._timers: list[Timer] = []
+        self.timers = Timers()
         self.key_repeat = KeyRepeat()
+        # Every key that's down right now, by name, for GameArea.is_held.
+        self.held_keys: set[str] = set()
         self.running = False
         self._started = False
         self._clock: pygame.time.Clock | None = None
@@ -236,8 +307,11 @@ class App:
         Args:
             screen: The screen to push.
         """
+        covered = self.top
         screen.app = self
         self.screens.append(screen)
+        if covered is not None:
+            covered.on_covered()
         screen.on_pushed()
         screen.announce()
 
@@ -259,12 +333,36 @@ class App:
 
         if not self.screens:
             return None
+        return self.pop_through(self.top, prefix)
 
-        screen = self.screens.pop()
-        screen.on_popped()
+    def pop_through(self, screen: Screen, prefix: str = "") -> Screen | None:
+        """
+        Take screens off the top until screen itself has come off, then
+        re-announce whatever is on top, just once. Quitting a game from
+        its pause menu uses this to close both the pause menu and the
+        game in one go. Popping the last screen ends the game.
+
+        Args:
+            screen: The screen to close, along with everything above it.
+            prefix: Something to say first, or empty text for nothing.
+
+        Returns:
+            The screen that came off, or None if it wasn't on the stack.
+        """
+
+        if screen not in self.screens:
+            return None
+        while self.screens:
+            popped = self.screens.pop()
+            popped.on_popped()
+            if popped is screen:
+                break
+
         if self.top is None:
             self.quit()
-        elif prefix:
+            return screen
+        self.top.on_uncovered()
+        if prefix:
             self.top.announce(prefix)
         else:
             self.top.announce()
@@ -293,9 +391,7 @@ class App:
             The new Timer.
         """
 
-        timer = Timer(seconds, callback, after_speech)
-        self._timers.append(timer)
-        return timer
+        return self.timers.add(seconds, callback, after_speech)
 
     def update_timers(self, seconds: float) -> None:
         """
@@ -307,18 +403,16 @@ class App:
             seconds: How much time has passed.
         """
 
-        for timer in list(self._timers):
-            if not timer.waiting:
-                continue
-            if timer.after_speech and self.speaker.is_speaking:
-                # Still talking, so the countdown hasn't started yet.
-                timer.seconds_left = timer.seconds
-                continue
-            timer.seconds_left -= seconds
-            if timer.seconds_left <= 0:
-                timer.finished = True
-                timer.callback()
-        self._timers = [timer for timer in self._timers if timer.waiting]
+        self.timers.update(seconds, self.is_speaking)
+
+    def is_speaking(self) -> bool:
+        """
+        Check whether speech is still going.
+
+        Returns:
+            True while the Speaker is talking.
+        """
+        return self.speaker.is_speaking
 
     # ---------- speech ----------
 
@@ -385,6 +479,7 @@ class App:
 
         if not event.repeat:
             self.key_repeat.press(event)
+            self.held_keys.add(event.key)
         if event.key == "control":
             self.speaker.silence()
             return
@@ -393,15 +488,22 @@ class App:
 
     def handle_key_up(self, key: str) -> None:
         """
-        A key came up. If it was the held, repeating key, it stops, and
-        the top screen hears about it through key_released, so a menu
-        can speak the item the player landed on.
+        A key came up. The top screen hears about every key coming up
+        through key_up, which a GameArea passes on to the game. If it
+        was the held, repeating key, it stops, and the top screen also
+        hears about it through key_released, so a menu can speak the
+        item the player landed on.
 
         Args:
             key: The name of the key that came up.
         """
 
-        if self.key_repeat.release(key) and self.top is not None:
+        self.held_keys.discard(key)
+        repeating = self.key_repeat.release(key)
+        if self.top is None:
+            return
+        self.top.key_up(key)
+        if repeating:
             self.top.key_released(key)
 
     # ---------- running ----------
@@ -483,6 +585,7 @@ class App:
                 # The key-up would go to another app, so stop repeating
                 # now instead of scrolling forever.
                 self.key_repeat.stop()
+                self.held_keys.clear()
 
         for repeat in self.key_repeat.update(seconds):
             self.handle_key(repeat)

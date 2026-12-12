@@ -1,0 +1,248 @@
+"""
+Footsteps: walking and running sounds on their own timer.
+
+A Footsteps object is like a metronome strapped to the player's feet.
+The game says walk, run or stop, and which ground they're on, and
+Footsteps plays each step on time. The game stays in charge of where
+the player actually is. Footsteps only does the sound.
+
+    steps = area.footsteps("grass")
+    steps.walk(0.5)          # a step every half second, starting now
+    steps.run(0.3)           # switch to running, from the next step
+    steps.set_surface("wood")
+    steps.stop()
+
+Steps alternate a little left and a little right, like a left foot and a
+right foot, with a touch of randomness in the pan and loudness so they
+sound human.
+
+The built-in surfaces live in footstep_sounds.py. A game registers the
+ones it uses with register_footsteps, before the game starts if it can,
+so they're made at startup with everything else instead of in the
+middle of play. Using a surface that isn't registered yet registers it
+on the spot.
+"""
+
+from __future__ import annotations
+
+import random
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+from .footstep_sounds import KINDS, SEEDS_PER_KIND, SURFACES
+
+if TYPE_CHECKING:
+    from .sounds import SoundRegistry
+
+# How many variants of each kind of step every surface gets.
+STEP_VARIANTS = 6
+
+# How far left and right each foot is, and how much that wobbles.
+FOOT_PAN = 0.15
+FOOT_PAN_WOBBLE = 0.04
+
+# The quietest a step plays, next to the loudest, so steps vary.
+QUIETEST_STEP = 0.86
+
+DEFAULT_WALK_INTERVAL = 0.5
+DEFAULT_RUN_INTERVAL = 0.3
+
+
+def step_name(kind: str, surface: str) -> str:
+    """
+    The registered name of one kind of step on a surface.
+
+    Args:
+        kind: walk, run or land.
+        surface: The surface's name, like "wood".
+
+    Returns:
+        The name, like "footstep.walk.wood".
+    """
+
+    return f"footstep.{kind}.{surface}"
+
+
+def register_footsteps(sounds: SoundRegistry, *surfaces: str) -> None:
+    """
+    Register the built-in footsteps for some surfaces, or for every
+    surface if none are named. Each surface gets a walking, running and
+    landing sound, as built-ins on the effects bus, so a game's own
+    sound with the same name still wins.
+
+        register_footsteps(app.sounds, "grass", "wood")
+
+    Args:
+        sounds: The game's sound registry, app.sounds.
+        *surfaces: The surfaces to register, like "grass" and "wood".
+
+    Raises:
+        ValueError: For a surface that isn't built in.
+    """
+
+    for surface in surfaces or tuple(SURFACES):
+        if surface not in SURFACES:
+            raise ValueError(
+                f"there's no built-in surface called {surface!r}, use one of "
+                + ", ".join(SURFACES)
+            )
+        recipe, description = SURFACES[surface]
+        for number, kind in enumerate(KINDS):
+            name = step_name(kind, surface)
+            if sounds.has(name):
+                continue
+            caption = {
+                "walk": f"Walking on {surface}",
+                "run": f"Running on {surface}",
+                "land": f"Landing on {surface}",
+            }[kind]
+            sounds.register(
+                name,
+                recipe,
+                caption=caption,
+                description=description,
+                bus="effects",
+                variants=STEP_VARIANTS,
+                seed=number * SEEDS_PER_KIND,
+                builtin=True,
+            )
+
+
+class Footsteps:
+    """
+    The player's footsteps, on their own timer.
+
+    walk and run start steps at a pace, stop ends them, set_surface
+    changes the ground from the next step, and land plays a jump
+    landing. Something has to call update every frame: a GameArea does
+    that for footsteps made with area.footsteps().
+    """
+
+    def __init__(
+        self,
+        sounds: SoundRegistry,
+        surface: str = "gravel",
+        on_step: Callable[[], None] | None = None,
+        volume: float = 1.0,
+    ) -> None:
+        """
+        Make footsteps, standing still.
+
+        Args:
+            sounds: The game's sound registry, app.sounds.
+            surface: The ground to start on, like "grass".
+            on_step: An optional function, taking nothing, called each
+                time a foot lands, for games that want movement locked
+                to the steps.
+            volume: How loud the steps are, from 0 to 1.
+        """
+
+        self.sounds = sounds
+        self.on_step = on_step
+        self.volume = volume
+        self.gait: str | None = None
+        self.interval = DEFAULT_WALK_INTERVAL
+        self.steps_taken = 0
+        self._until_next = 0.0
+        self._rng = random.Random()
+        self.surface = surface
+        register_footsteps(sounds, surface)
+
+    @property
+    def moving(self) -> bool:
+        """True while walking or running."""
+        return self.gait is not None
+
+    def walk(self, interval: float = DEFAULT_WALK_INTERVAL) -> None:
+        """
+        Walk, a step every interval seconds. From standing still, the
+        first step comes right away. If already moving, the change
+        starts from the next step.
+
+        Args:
+            interval: Seconds between steps.
+        """
+
+        self._set_gait("walk", interval)
+
+    def run(self, interval: float = DEFAULT_RUN_INTERVAL) -> None:
+        """
+        Run, a step every interval seconds. From standing still, the
+        first step comes right away. If already moving, the change
+        starts from the next step.
+
+        Args:
+            interval: Seconds between steps.
+        """
+
+        self._set_gait("run", interval)
+
+    def stop(self) -> None:
+        """Stop stepping. The next walk or run steps right away."""
+        self.gait = None
+
+    def set_surface(self, surface: str) -> None:
+        """
+        Change the ground, starting with the next step.
+
+        Args:
+            surface: The new surface, like "wood".
+        """
+
+        register_footsteps(self.sounds, surface)
+        self.surface = surface
+
+    def land(self) -> None:
+        """Play a jump landing on the current surface, both feet at once."""
+        self.sounds.play(step_name("land", self.surface), volume=self.volume)
+
+    def update(self, seconds: float) -> None:
+        """
+        Move the step timer along, and step when it's time.
+
+        Args:
+            seconds: How long since the last update.
+        """
+
+        if self.gait is None:
+            return
+        self._until_next -= seconds
+        if self._until_next <= 0:
+            self.step()
+            # Carry any overshoot over, so the pace stays steady even
+            # when frames don't land exactly on a step.
+            self._until_next = max(0.0, self._until_next + self.interval)
+
+    def step(self) -> None:
+        """
+        Play one step now, on the current surface, alternating feet.
+        update calls this, but a game can also call it itself.
+        """
+
+        kind = self.gait or "walk"
+        # Left foot, then right foot, each with a little wobble.
+        side = -1 if self.steps_taken % 2 == 0 else 1
+        pan = side * FOOT_PAN + self._rng.uniform(-FOOT_PAN_WOBBLE, FOOT_PAN_WOBBLE)
+        volume = self.volume * self._rng.uniform(QUIETEST_STEP, 1.0)
+        self.sounds.play(step_name(kind, self.surface), pan=pan, volume=volume)
+        self.steps_taken += 1
+        if self.on_step is not None:
+            self.on_step()
+
+    def _set_gait(self, gait: str, interval: float) -> None:
+        """
+        Start walking or running, or switch between them.
+
+        Args:
+            gait: "walk" or "run".
+            interval: Seconds between steps.
+        """
+
+        if self.gait is None:
+            # Standing still: step right away.
+            self._until_next = 0.0
+        else:
+            # Already moving: don't wait longer than the new pace.
+            self._until_next = min(self._until_next, interval)
+        self.gait = gait
+        self.interval = interval

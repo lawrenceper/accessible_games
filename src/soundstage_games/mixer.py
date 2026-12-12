@@ -34,6 +34,14 @@ Buses are volume groups: ui, effects, ambience and music. Turning a bus
 down turns down every sound on it, so a player can quiet the music
 without losing important cues.
 
+A sound loaded with muffle=True also gets a muffled copy of every
+variant, made with a low-pass filter. Positional audio plays the two
+together and fades between them, so a sound behind the player sounds
+dull and a sound in front sounds bright (see positional.py).
+
+Buses can be paused and resumed, which is how a game's sounds go quiet
+while its pause menu is open.
+
 Every play is logged by name in history, so headless tests can check
 which sounds played, the same way speaker.history holds what was said.
 If the computer has no working sound device, the Mixer goes quiet
@@ -57,6 +65,11 @@ HISTORY_LIMIT = 200
 # How long a volume or pan change takes to slide into place, in seconds.
 # Long enough to stop jumps and clicks, short enough to feel instant.
 DEFAULT_GLIDE = 0.1
+
+# How a sound behind the player is heard: the head shadows the high
+# frequencies, so everything above about this many hertz fades away.
+# From the running game, where it sounded right to Lawrence.
+MUFFLE_CUTOFF = 700
 
 # One take of a sound: a WAV path, or a NumPy array.
 SoundSource = str | Path | np.ndarray
@@ -126,6 +139,32 @@ def to_stereo_int16(wave: np.ndarray, source_rate: int, target_rate: int) -> np.
 
     pcm = np.clip(np.round(wave * 32768.0), -32768, 32767)
     return np.ascontiguousarray(pcm.astype(np.int16))
+
+
+def muffle(pcm: np.ndarray, sample_rate: int) -> np.ndarray:
+    """
+    Make the muffled copy of a sound, the way it sounds from behind.
+
+    It's a gentle low-pass filter, then scaled back up so its loudest
+    moment matches the original's. Losing the highs already makes it
+    sound further away, so it shouldn't also get much quieter.
+
+    Args:
+        pcm: The sound as a 16-bit stereo array.
+        sample_rate: Its sample rate.
+
+    Returns:
+        The muffled sound, also 16-bit stereo.
+    """
+
+    wave = pcm.astype(np.float64) / 32768.0
+    cutoff = min(MUFFLE_CUTOFF, sample_rate * 0.49)
+    sos = signal.butter(2, cutoff, btype="lowpass", fs=sample_rate, output="sos")
+    dull = signal.sosfilt(sos, wave, axis=0)
+    peak, dull_peak = np.max(np.abs(wave)), np.max(np.abs(dull))
+    if dull_peak > 0:
+        dull *= peak / dull_peak
+    return to_stereo_int16(dull, sample_rate, sample_rate)
 
 
 def resample(wave: np.ndarray, source_rate: int, target_rate: int) -> np.ndarray:
@@ -257,6 +296,7 @@ class Handle:
         self._sound = sound
         # The (left, right) volumes last sent to the channel.
         self.levels = (0.0, 0.0)
+        self.paused = False
         self._apply()
 
     @property
@@ -331,6 +371,28 @@ class Handle:
         except pygame.error:
             pass
 
+    def pause(self) -> None:
+        """Pause the sound where it is, to carry on later with resume()."""
+        if self.paused or not self.is_playing:
+            return
+        self.paused = True
+        try:
+            self._channel.pause()
+        except pygame.error:
+            pass
+
+    def resume(self) -> None:
+        """Carry on playing a paused sound from where it stopped."""
+        if not self.paused:
+            return
+        self.paused = False
+        if self._channel is None:
+            return
+        try:
+            self._channel.unpause()
+        except pygame.error:
+            pass
+
     def _step(self, seconds: float) -> None:
         """
         Move this sound's glides along by one frame. Mixer.update calls it.
@@ -377,6 +439,9 @@ class Mixer:
         self.history: list[str] = []
         self._sources: dict[str, tuple[list[SoundSource], int]] = {}
         self._sounds: dict[str, list[pygame.mixer.Sound]] = {}
+        # Names loaded with muffle=True, and their muffled copies.
+        self._muffle_names: set[str] = set()
+        self._muffled: dict[str, list[pygame.mixer.Sound]] = {}
         self._bus_volumes = {bus: Glide(1.0) for bus in BUSES}
         self._handles: list[Handle] = []
 
@@ -407,6 +472,7 @@ class Mixer:
             pygame.mixer.quit()
         self.enabled = False
         self._sounds.clear()
+        self._muffled.clear()
         self._handles.clear()
 
     # ---------- loading ----------
@@ -416,6 +482,7 @@ class Mixer:
         name: str,
         source: SoundSource | list[SoundSource],
         sample_rate: int | None = None,
+        muffle: bool = False,
     ) -> None:
         """
         Give a sound a name. source is a WAV file path, or a NumPy array
@@ -423,10 +490,14 @@ class Mixer:
         right for anything made with app.synth). A list of those makes
         a sound with variants. Loading a name again replaces it.
 
+        muffle=True also makes a muffled copy of each variant, for
+        positional audio to fade to when the sound is behind the player.
+
         Args:
             name: The sound's name.
             source: A path or array, or a list of them for variants.
             sample_rate: The arrays' sample rate, or None for the Mixer's.
+            muffle: Whether to make muffled copies too.
 
         Raises:
             ValueError: If source is an empty list.
@@ -438,6 +509,11 @@ class Mixer:
         if not sources:
             raise ValueError(f"sound {name!r} needs at least one variant")
         self._sources[name] = (sources, sample_rate)
+        if muffle:
+            self._muffle_names.add(name)
+        else:
+            self._muffle_names.discard(name)
+            self._muffled.pop(name, None)
         if self.enabled:
             self._prepare(name, sources, sample_rate)
 
@@ -453,6 +529,19 @@ class Mixer:
         """
 
         return name in self._sources
+
+    def has_muffled(self, name: str) -> bool:
+        """
+        Check whether a sound was loaded with muffled copies.
+
+        Args:
+            name: The sound's name.
+
+        Returns:
+            True if it was loaded with muffle=True.
+        """
+
+        return name in self._muffle_names
 
     def variant_count(self, name: str) -> int:
         """
@@ -478,6 +567,13 @@ class Mixer:
         """
 
         self._sounds[name] = [self._make_sound(s, sample_rate) for s in sources]
+        if name in self._muffle_names:
+            self._muffled[name] = [
+                pygame.sndarray.make_sound(
+                    muffle(pygame.sndarray.array(sound), self.sample_rate)
+                )
+                for sound in self._sounds[name]
+            ]
 
     def _make_sound(self, source: SoundSource, sample_rate: int) -> pygame.mixer.Sound:
         """
@@ -533,6 +629,32 @@ class Mixer:
             if handle.bus == bus:
                 handle._apply()
 
+    def pause_buses(self, buses: tuple[str, ...]) -> None:
+        """
+        Pause every sound playing on these buses, so they carry on from
+        the same spot after resume_buses. A GameArea pauses the effects,
+        ambience and music buses while its pause menu is open.
+
+        Args:
+            buses: The names of the buses to pause.
+        """
+
+        for handle in self._playing_handles():
+            if handle.bus in buses:
+                handle.pause()
+
+    def resume_buses(self, buses: tuple[str, ...]) -> None:
+        """
+        Carry on every sound paused on these buses.
+
+        Args:
+            buses: The names of the buses to resume.
+        """
+
+        for handle in self._playing_handles():
+            if handle.bus in buses:
+                handle.resume()
+
     # ---------- every frame ----------
 
     def update(self, seconds: float) -> None:
@@ -561,6 +683,8 @@ class Mixer:
         loop: bool = False,
         fade_in: float = 0.0,
         variant: int = 0,
+        muffled: bool = False,
+        record: bool = True,
     ) -> Handle:
         """
         Play a loaded sound and return its Handle.
@@ -568,6 +692,11 @@ class Mixer:
         volume is 0 to 1, pan is -1 (left) to 1 (right), loop=True keeps
         it going until stopped, fade_in is in seconds, and variant picks
         which take of a sound with variants to play, counting from 0.
+
+        muffled=True plays the muffled copy instead, for a sound loaded
+        with muffle=True. record=False leaves the play out of history,
+        so a positional sound playing its bright and muffled copies
+        together is logged once, not twice.
 
         Args:
             name: The sound's name.
@@ -577,12 +706,15 @@ class Mixer:
             loop: Whether to keep playing until stopped.
             fade_in: Seconds to fade in over.
             variant: Which take to play, counting from 0.
+            muffled: Whether to play the muffled copy.
+            record: Whether to log the play in history.
 
         Returns:
             The Handle for the playing sound.
 
         Raises:
-            KeyError: If no sound has that name.
+            KeyError: If no sound has that name, or a muffled copy is
+                asked for but the sound wasn't loaded with muffle=True.
             ValueError: For an unknown bus.
             IndexError: If the sound has no such variant.
         """
@@ -594,12 +726,16 @@ class Mixer:
         if not 0 <= variant < self.variant_count(name):
             raise IndexError(f"sound {name!r} has no variant {variant}")
 
-        self.history.append(name)
-        del self.history[:-HISTORY_LIMIT]
+        if muffled and name not in self._muffle_names:
+            raise KeyError(f"sound {name!r} wasn't loaded with muffle=True")
+        if record:
+            self.history.append(name)
+            del self.history[:-HISTORY_LIMIT]
 
+        sounds = self._muffled if muffled else self._sounds
         sound = None
-        if name in self._sounds:
-            sound = self._sounds[name][variant]
+        if name in sounds:
+            sound = sounds[name][variant]
         channel = None
         if self.enabled and sound is not None:
             try:

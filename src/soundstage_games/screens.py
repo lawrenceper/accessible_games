@@ -96,6 +96,15 @@ class Screen:
         item the player landed on after holding an arrow.
         """
 
+    def key_up(self, key: str) -> None:
+        """
+        Called for every key that comes back up, with its name. Most
+        screens don't need it. A GameArea passes it on to the game.
+
+        Args:
+            key: The name of the key that came up.
+        """
+
     def update(self, seconds: float) -> None:
         """Called once per frame with the seconds since the last frame."""
 
@@ -104,3 +113,10 @@ class Screen:
 
     def on_popped(self) -> None:
         """Called right after this screen comes off the stack."""
+
+    def on_covered(self) -> None:
+        """Called when another screen is pushed on top of this one."""
+
+    def on_uncovered(self) -> None:
+        """Called when the screen on top of this one is popped, so this
+        one is on top again. It's called before announce."""

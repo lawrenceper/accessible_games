@@ -258,7 +258,7 @@ def test_finished_and_cancelled_timers_are_dropped(app):
     app.after(0.1, lambda: None)
     app.after(5.0, lambda: None).cancel()
     app.step(0.2)
-    assert app._timers == []
+    assert app.timers._timers == []
 
 
 def test_a_timer_made_by_a_timer_starts_on_the_next_frame(app):

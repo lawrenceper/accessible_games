@@ -11,7 +11,7 @@ Keys in any menu:
     A letter        jump to the next item starting with it
     Enter           choose, or open a submenu
     Right Arrow     open a submenu
-    Left Arrow      close a submenu
+    Left Arrow      close a submenu, saying "Menu closed"
     Escape          close a submenu, saying "Menu closed"
     Control         silences speech
 

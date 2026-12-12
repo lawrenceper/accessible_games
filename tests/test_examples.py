@@ -1,0 +1,72 @@
+"""Smoke tests: the phase four demos start and play headlessly."""
+
+import importlib
+import sys
+from pathlib import Path
+
+import pytest
+
+import soundstage_games
+
+EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
+
+
+@pytest.fixture
+def load_example(monkeypatch):
+    """Import an example with its App made headless, so nothing speaks aloud."""
+    real_app = soundstage_games.App
+
+    def headless_app(*args, **kwargs):
+        kwargs["headless"] = True
+        return real_app(*args, **kwargs)
+
+    monkeypatch.setattr(soundstage_games, "App", headless_app)
+    monkeypatch.syspath_prepend(str(EXAMPLES))
+    loaded = []
+
+    def load(name):
+        sys.modules.pop(name, None)
+        module = importlib.import_module(name)
+        loaded.append(module)
+        return module
+
+    yield load
+    for module in loaded:
+        module.app.shutdown()
+        sys.modules.pop(module.__name__, None)
+
+
+def test_walk_demo_walks_to_the_edge(load_example):
+    demo = load_example("walk_demo")
+    app = demo.app
+    app.start()
+    app.push(demo.main)
+    app.press("enter")
+    field = app.top
+    assert isinstance(field, demo.Field)
+    app.hold("up")
+    for _ in range(80):
+        app.step(0.1)
+    app.release("up")
+    assert field.y == demo.FIELD_EDGE
+    assert "The edge of the field" in app.speaker.history
+    app.press("c")
+    assert app.speaker.last == "ten north"
+    app.press("right")
+    assert app.speaker.last == "east"
+    app.press("escape")
+    app.press("escape")
+    assert app.top is demo.main
+
+
+def test_footsteps_demo_walks_every_surface(load_example):
+    demo = load_example("footsteps_demo")
+    app = demo.app
+    app.start()
+    app.push(demo.Treadmill())
+    app.press("w")
+    for _ in range(len(demo.surfaces)):
+        app.step(0.5)
+        app.press("down")
+    walked = {name for name in app.mixer.history if name.startswith("footstep.walk")}
+    assert len(walked) == len(demo.surfaces)

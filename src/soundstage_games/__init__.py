@@ -16,25 +16,35 @@ __version__ = version("soundstage-games")
 
 from .accessible_object import AccessibleObject, Menu, MenuItem, Submenu
 from .app import App, Timer
+from .footsteps import Footsteps, register_footsteps
+from .game_area import GameArea
 from .keys import KeyEvent
 from .mixer import Handle, Mixer
 from .number import Number
+from .positional import Listener, PositionalSound
 from .screens import Screen
+from .sound_tutorial import SoundTutorial
 from .sounds import SoundRegistry
 from .synth import Synth
 
 __all__ = [
     "AccessibleObject",
     "App",
+    "Footsteps",
+    "GameArea",
     "Handle",
     "KeyEvent",
+    "Listener",
     "Menu",
     "MenuItem",
     "Mixer",
     "Number",
+    "PositionalSound",
     "Screen",
     "SoundRegistry",
+    "SoundTutorial",
     "Submenu",
     "Synth",
     "Timer",
+    "register_footsteps",
 ]

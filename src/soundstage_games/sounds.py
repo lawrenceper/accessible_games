@@ -40,6 +40,11 @@ Each sound also gets a caption (a short phrase for the caption view)
 and a description (a sentence for the "learn game sounds" menu), plus
 the bus it plays on and its volume.
 
+Sounds on the effects and ambience buses can be placed in the game
+world with play_at (usually through a GameArea), so they get a muffled
+copy made for when they're behind the player. register's positional
+argument can turn that on or off for any sound.
+
 Sounds are made when the game starts, all at once, and handed to the
 Mixer. A sound registered after that is made right away. Recipes are
 kept in the sound cache (see cache.py), so the next start is quick.
@@ -58,12 +63,17 @@ import numpy as np
 
 from .cache import SoundCache, file_name, recipe_fingerprint, wave_key
 from .mixer import BUSES, Handle, Mixer
+from .positional import DEFAULT_HEARING_DISTANCE, Listener, PositionalSound, place
 from .synth import Synth
 
 # A recipe takes the Synth and a seed and returns a wave.
 Recipe = Callable[[Synth, int], np.ndarray]
 # Anything register accepts as how to make a sound.
 Source = Recipe | str | Path | np.ndarray | list[str | Path | np.ndarray]
+
+# Sounds on these buses get muffled copies for positional audio unless
+# register says otherwise.
+POSITIONAL_BUSES = ("effects", "ambience")
 
 # How many of the most recently played variants are skipped when picking
 # the next one. A sound with fewer variants holds back fewer, so there's
@@ -84,6 +94,7 @@ class SoundEntry:
     variants: int
     seed: int
     builtin: bool
+    positional: bool
 
 
 class SoundRegistry:
@@ -129,6 +140,7 @@ class SoundRegistry:
         variants: int = 1,
         seed: int = 0,
         builtin: bool = False,
+        positional: bool | None = None,
     ) -> None:
         """
         Add a sound, or replace one with the same name.
@@ -138,6 +150,10 @@ class SoundRegistry:
         recipes. builtin is for the framework's own sounds: a built-in
         never replaces a sound the game registered under the same name,
         so the game's version always wins.
+
+        positional=True makes a muffled copy too, so the sound can be
+        placed in the world with play_at. Left as None, sounds on the
+        effects and ambience buses are positional and the rest aren't.
 
         Args:
             name: The sound's name, like "door.open".
@@ -149,6 +165,8 @@ class SoundRegistry:
             variants: How many takes a recipe makes.
             seed: The first take's seed.
             builtin: True for the framework's own sounds.
+            positional: Whether it can be placed in the world, or None
+                to decide by its bus.
 
         Raises:
             ValueError: For an unknown bus, fewer than one variant, or
@@ -178,6 +196,7 @@ class SoundRegistry:
             variants=variants,
             seed=seed,
             builtin=builtin,
+            positional=bus in POSITIONAL_BUSES if positional is None else positional,
         )
         self._entries[name] = entry
         self._recent.pop(name, None)
@@ -283,7 +302,7 @@ class SoundRegistry:
                 waves = entry.source
             else:
                 waves = [entry.source]
-            self.mixer.load(entry.name, waves)
+            self.mixer.load(entry.name, waves, muffle=entry.positional)
 
     def _maker(self, recipe: Recipe, seed: int) -> Callable[[], np.ndarray]:
         """
@@ -361,6 +380,77 @@ class SoundRegistry:
             loop=loop,
             fade_in=fade_in,
             variant=self._pick_variant(name),
+        )
+
+    def play_at(
+        self,
+        name: str,
+        listener: Listener,
+        x: float,
+        y: float,
+        volume: float = 1.0,
+        loop: bool = False,
+        fade_in: float = 0.0,
+        hearing_distance: float = DEFAULT_HEARING_DISTANCE,
+    ) -> PositionalSound:
+        """
+        Play a sound at a spot in the world, placed for the listener's
+        ears (see positional.py). A GameArea's play_at calls this and
+        keeps the sound up to date as things move.
+
+        A positional sound plays its bright and muffled copies together,
+        and fades between them as it goes behind the listener. A sound
+        registered with positional=False still gets pan and distance,
+        just without the muffling.
+
+        Args:
+            name: The sound's name.
+            listener: The player's ears.
+            x: Where the sound is, east.
+            y: Where the sound is, north.
+            volume: Multiplies the registered volume.
+            loop: Whether to keep playing until stopped.
+            fade_in: Seconds to fade in over.
+            hearing_distance: How far away it fades out completely.
+
+        Returns:
+            The PositionalSound, to move or stop it later.
+
+        Raises:
+            KeyError: If no sound has that name.
+            RuntimeError: If the game hasn't started yet.
+        """
+
+        entry = self.entry(name)
+        if not self._loaded:
+            raise RuntimeError(
+                f"the sound {name!r} can't play until the game has started"
+            )
+        variant = self._pick_variant(name)
+        volume = entry.volume * volume
+        spot = place(listener, x, y, hearing_distance)
+        muffle = entry.positional and self.mixer.has_muffled(name)
+        behind = spot.behind if muffle else 0.0
+        loudness = volume * spot.volume
+
+        def start(level: float, muffled: bool) -> Handle:
+            """Start one copy, logging only the bright one in history."""
+            return self.mixer.play(
+                name,
+                bus=entry.bus,
+                volume=level,
+                pan=spot.pan,
+                loop=loop,
+                fade_in=fade_in,
+                variant=variant,
+                muffled=muffled,
+                record=not muffled,
+            )
+
+        bright = start(loudness * (1.0 - behind), muffled=False)
+        muffled = start(loudness * behind, muffled=True) if muffle else None
+        return PositionalSound(
+            name, bright, muffled, listener, x, y, volume, hearing_distance
         )
 
     def _pick_variant(self, name: str) -> int:
