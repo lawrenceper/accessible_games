@@ -51,6 +51,12 @@ and escape="game" hands Escape to on_key like any other key.
 
 Anything else covering the GameArea, like an inventory menu the game
 pushes, pauses it the same way.
+
+Keys and pausing: the game only hears a key come up if it heard that
+key go down, so the Enter that picks Resume never reaches the game.
+If a key the game was holding, like an arrow for walking, comes up
+while the game is paused, the game hears on_key_up for it as soon as it
+resumes, so nothing keeps walking on its own.
 """
 
 from __future__ import annotations
@@ -162,6 +168,8 @@ class GameArea(Screen):
         self._positional: list[PositionalSound] = []
         self._handles: list[Handle] = []
         self._footsteps: list[Footsteps] = []
+        # Keys the game heard go down and hasn't yet heard come up.
+        self._keys_down: set[str] = set()
 
     # ---------- for games to fill in ----------
 
@@ -374,18 +382,22 @@ class GameArea(Screen):
                 else:
                     self.quit_game()
             return True
+        if not event.repeat:
+            self._keys_down.add(event.key)
         self.on_key(event)
         return True
 
     def key_up(self, key: str) -> None:
         """
-        Pass a key coming up to the game.
+        Pass a key coming up to the game, if the game heard it go down.
 
         Args:
             key: The name of the key that came up.
         """
 
-        self.on_key_up(key)
+        if key in self._keys_down:
+            self._keys_down.discard(key)
+            self.on_key_up(key)
 
     def update(self, seconds: float) -> None:
         """
@@ -411,13 +423,18 @@ class GameArea(Screen):
         self.app.mixer.pause_buses(GAME_BUSES)
 
     def on_uncovered(self) -> None:
-        """Back on top, so carry on the game's sounds."""
+        """Back on top, so carry on the game's sounds, and tell the game
+        about any held keys that came up while it was paused."""
         self.paused = False
         self.app.mixer.resume_buses(GAME_BUSES)
+        for key in sorted(self._keys_down - self.app.held_keys):
+            self._keys_down.discard(key)
+            self.on_key_up(key)
 
     def on_popped(self) -> None:
         """The game closed, so stop its sounds, footsteps and timers."""
         self.paused = False
+        self._keys_down.clear()
         self.timers.cancel_all()
         for steps in self._footsteps:
             steps.stop()

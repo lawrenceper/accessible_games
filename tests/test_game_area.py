@@ -246,3 +246,37 @@ def test_sound_tutorial_lists_footsteps_the_game_uses(app):
     app.push(SoundTutorial())
     captions = [item.name for item in app.top.items]
     assert "Walking on snow" in captions
+
+
+# ---------- keys and pausing ----------
+
+
+def test_a_key_released_while_paused_comes_up_on_resume(app, area, keys):
+    app.hold("up")
+    app.press("escape")
+    app.release("up")
+    assert "up up" not in keys
+    app.press("enter")
+    assert keys[-1] == "up up"
+
+
+def test_a_key_still_held_after_resume_does_not_come_up(app, area, keys):
+    app.hold("up")
+    app.press("escape")
+    app.press("enter")
+    assert "up up" not in keys
+    app.release("up")
+    assert keys[-1] == "up up"
+
+
+def test_the_resume_enter_never_reaches_the_game(app, area, keys):
+    app.press("escape")
+    app.press("enter")
+    assert keys == []
+
+
+def test_escape_that_pauses_never_comes_up_to_the_game(app, area, keys):
+    app.hold("escape")
+    app.press("enter")
+    app.release("escape")
+    assert keys == []

@@ -18,7 +18,7 @@ Run it:
     uv run python examples/footsteps_demo.py
 """
 
-from soundstage_games import App, GameArea, KeyEvent, Number, register_footsteps
+from soundstage_games import App, GameArea, KeyEvent, Number
 from soundstage_games.footstep_sounds import SURFACES
 
 app = App(
@@ -27,8 +27,6 @@ app = App(
     copyright="2026 Lawrence",
     license="MIT",
 )
-# Every surface is made at startup, so switching never pauses to make one.
-register_footsteps(app.sounds)
 
 surfaces = list(SURFACES)
 

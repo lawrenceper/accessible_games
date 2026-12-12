@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING, Any
 import pygame
 
 from .cache import SoundCache
+from .footsteps import register_footsteps
 from .keys import KeyEvent, KeyRepeat, translate
 from .mixer import DEFAULT_SAMPLE_RATE, Mixer
 from .sounds import SoundRegistry
@@ -236,6 +237,7 @@ class App:
         fps: int = 60,
         sample_rate: int = DEFAULT_SAMPLE_RATE,
         cache_folder: str | Path | None = None,
+        footsteps: bool | None = None,
     ) -> None:
         """
         title, artist, copyright and license describe the game, which
@@ -250,6 +252,13 @@ class App:
         quick, ~/.soundstage/cache if left out. Headless games don't use
         a cache unless given a folder, so tests never touch the real one.
 
+        footsteps says whether every built-in footstep surface is made at
+        startup, so switching surfaces never pauses mid-game. Left as
+        None, real games get them all and headless games (tests) get
+        none, since making them takes over a second without a cache. A
+        surface that isn't registered is still registered the moment
+        Footsteps uses it.
+
         Args:
             title: The game's name, also the window title.
             artist: Who made the game.
@@ -262,6 +271,8 @@ class App:
             sample_rate: Samples a second for sound.
             cache_folder: Where to keep made sounds, or None for the
                 default.
+            footsteps: Whether to make every footstep surface at startup,
+                or None for yes unless headless.
         """
 
         self.title = title
@@ -281,6 +292,10 @@ class App:
             cache = SoundCache(cache_folder)
         self.sounds = SoundRegistry(self.mixer, self.synth, cache, game_name=title)
         register_ui_sounds(self.sounds)
+        if footsteps is None:
+            footsteps = not headless
+        if footsteps:
+            register_footsteps(self.sounds)
 
         self.screens: list[Screen] = []
         self.timers = Timers()

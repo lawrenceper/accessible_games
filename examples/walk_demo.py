@@ -40,7 +40,6 @@ from soundstage_games import (
     Number,
     SoundTutorial,
     Synth,
-    register_footsteps,
 )
 
 app = App(
@@ -141,10 +140,6 @@ def make_bird(synth: Synth, seed: int) -> np.ndarray:
         at += size + rng.uniform(0.03, 0.08)
     return synth.finish(wave, 0.5)
 
-
-# The field's three surfaces, made at startup so walking onto a new
-# one never has to pause to make it.
-register_footsteps(app.sounds, "grass", "wood", "gravel")
 
 app.sounds.register(
     "fire",
@@ -248,16 +243,12 @@ class Field(GameArea):
 
     def on_update(self, seconds: float) -> None:
         """
-        Keep the stream beside you, since it runs the whole west edge,
-        and stop walking if the up arrow isn't held any more, which can
-        happen if it came up while the pause menu was open.
+        Keep the stream beside you, since it runs the whole west edge.
 
         Args:
             seconds: The seconds since the last frame.
         """
 
-        if self.steps.moving and not self.is_held("up"):
-            self.steps.stop()
         if self.stream is not None:
             self.stream.move_to(STREAM_X, self.y)
 

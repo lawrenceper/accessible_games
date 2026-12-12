@@ -388,3 +388,13 @@ def test_a_plain_timer_ignores_speech(app):
     app.speaker.speaking = True
     app.update_timers(0.6)
     assert rang == ["ring"]
+
+
+def test_real_games_get_every_footstep_and_headless_ones_none():
+    from soundstage_games.footstep_sounds import SURFACES
+
+    headless = App("Quiet", headless=True)
+    assert not headless.sounds.has("footstep.walk.grass")
+    every = App("Loud", headless=True, footsteps=True)
+    for surface in SURFACES:
+        assert every.sounds.has(f"footstep.run.{surface}")
