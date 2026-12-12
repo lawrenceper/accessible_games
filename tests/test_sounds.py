@@ -197,3 +197,36 @@ def test_the_ready_chime_is_a_registered_built_in(app):
     assert entry.builtin
     assert entry.bus == "ui"
     assert entry.caption
+
+
+def test_lambdas_from_one_spot_never_share_a_cache_entry(tmp_path):
+    from soundstage_games import App
+
+    def register_tones(app):
+        for freq in (300, 600):
+            app.sounds.register(
+                f"tone.{freq}", lambda synth, seed, f=freq: synth.tone(f, 0.1)
+            )
+
+    for _ in range(2):  # the second time reads from the cache
+        app = App("Lambda Test", headless=True, cache_folder=tmp_path)
+        register_tones(app)
+        app.start()
+        low = app.mixer._sounds["tone.300"][0].get_raw()
+        high = app.mixer._sounds["tone.600"][0].get_raw()
+        app.shutdown()
+        assert low != high
+
+
+def test_play_can_ask_for_the_muffled_copy():
+    from soundstage_games import App
+
+    app = App("Muffle Test", headless=True)
+    app.sounds.register("thud", lambda synth, seed: synth.tone(2000, 0.3))
+    app.sounds.register("blip", lambda synth, seed: synth.tone(2000, 0.3), bus="ui")
+    app.start()
+    muffled = app.sounds.play("thud", muffled=True)
+    assert muffled._sound is app.mixer._muffled["thud"][0]
+    clear = app.sounds.play("blip", muffled=True)
+    assert clear._sound is app.mixer._sounds["blip"][0]
+    app.shutdown()

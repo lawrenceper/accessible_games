@@ -272,6 +272,11 @@ class SoundRegistry:
             if not callable(entry.source):
                 continue
             fingerprint = recipe_fingerprint(entry.source)
+            if fingerprint is not None:
+                # The sound's own name goes in too. Small recipes written
+                # in the same spot, like lambdas made in a loop, share
+                # their code, and only the name tells them apart.
+                fingerprint = f"{entry.name}\n{fingerprint}"
             plan = []
             for seed in range(entry.seed, entry.seed + entry.variants):
                 make = self._maker(entry.source, seed)
@@ -342,6 +347,7 @@ class SoundRegistry:
         volume: float = 1.0,
         loop: bool = False,
         fade_in: float = 0.0,
+        muffled: bool = False,
     ) -> Handle:
         """
         Play a sound by name on its own bus and return its Handle.
@@ -349,6 +355,8 @@ class SoundRegistry:
         volume here is on top of the registered volume, so 0.5 plays it
         at half its usual loudness. pan is -1 (left) to 1 (right),
         loop=True keeps it going until stopped, fade_in is in seconds.
+        muffled=True plays the muffled copy, the way it sounds from
+        behind, for games that work out positions themselves.
 
         Args:
             name: The sound's name.
@@ -356,6 +364,8 @@ class SoundRegistry:
             volume: Multiplies the registered volume.
             loop: Whether to keep playing until stopped.
             fade_in: Seconds to fade in over.
+            muffled: Whether to play the muffled copy. Sounds that
+                aren't positional have none, and play clear.
 
         Returns:
             The Handle for the playing sound.
@@ -380,6 +390,7 @@ class SoundRegistry:
             loop=loop,
             fade_in=fade_in,
             variant=self._pick_variant(name),
+            muffled=muffled and self.mixer.has_muffled(name),
         )
 
     def play_at(
