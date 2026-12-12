@@ -11,9 +11,18 @@ and an object's place among its parent's children is its position, like "3 of 7"
 
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
+
 from .number import Number
 from .screens import Screen, joined
 from .typed import Typed
+
+if TYPE_CHECKING:
+    from .app import Timer
+    from .keys import KeyEvent
 
 
 class AccessibleObject:
@@ -30,32 +39,53 @@ class AccessibleObject:
 
     def __init__(
         self,
-        name,
-        role,
-        descriptive_value="",
-        hint="",
-        hint_wait_time=0.8,
-    ):
+        name: str,
+        role: str,
+        descriptive_value: str = "",
+        hint: str = "",
+        hint_wait_time: float = 0.8,
+    ) -> None:
+        """
+        Make an accessible object with no parent and no children.
+
+        Args:
+            name: What the object is called, like "Play Music".
+            role: What kind of thing it is, like "checkbox".
+            descriptive_value: Its value in words, like "checked".
+            hint: How to use it, spoken after a pause.
+            hint_wait_time: Seconds to wait before speaking the hint.
+        """
+
         self.name = name
         self.role = role
         self.descriptive_value = descriptive_value
         self.hint = hint
         self.hint_wait_time = hint_wait_time
-        self.parent = None
-        self._children = []
+        self.parent: AccessibleObject | None = None
+        self._children: list[AccessibleObject] = []
 
     # ---------- the tree ----------
 
     @property
-    def children(self):
+    def children(self) -> tuple[AccessibleObject, ...]:
         """The children in focus order. A tuple, so they can only change through
         add_child and remove_child, which keep each child's parent up to date."""
         return tuple(self._children)
 
-    def add_child(self, child):
+    def add_child(self, child: AccessibleObject) -> AccessibleObject:
         """Adds child to the end of this object's children and returns it.
 
         A child that already has a parent moves here from its old parent.
+
+        Args:
+            child: The object to add.
+
+        Returns:
+            The same child, so it can be made and added in one line.
+
+        Raises:
+            TypeError: If child isn't an AccessibleObject.
+            ValueError: If child is this object or one of its ancestors.
         """
         if not isinstance(child, AccessibleObject):
             raise TypeError(
@@ -69,15 +99,24 @@ class AccessibleObject:
         self._children.append(child)
         return child
 
-    def remove_child(self, child):
-        """Takes child out of this object's children."""
+    def remove_child(self, child: AccessibleObject) -> None:
+        """
+        Takes child out of this object's children.
+
+        Args:
+            child: The child to remove.
+
+        Raises:
+            ValueError: If child isn't one of this object's children.
+        """
+
         if child not in self._children:
             raise ValueError(f"{child.name} isn't a child of {self.name}")
         self._children.remove(child)
         child.parent = None
 
     @property
-    def ancestors(self):
+    def ancestors(self) -> list[AccessibleObject]:
         """The parent, then its parent, and so on up to the top of the tree.
         F2, where am I, will use this to say things like "in Settings dialog"."""
         found = []
@@ -88,7 +127,7 @@ class AccessibleObject:
         return found
 
     @property
-    def descriptive_position(self):
+    def descriptive_position(self) -> str:
         """This object's place among its parent's children in words, like
         "three of seven", or an empty string when it has no parent."""
         if self.parent is None:
@@ -99,7 +138,12 @@ class AccessibleObject:
     # ---------- speaking ----------
 
     @property
-    def spoken_description(self):
+    def spoken_description(self) -> str:
+        """
+        Everything a screen reader would say about this object, like
+        "Play Music. Checkbox. Checked. Two of three".
+        """
+
         # Each part starts with a capital letter so screen readers pause between
         # them. Only the first letter changes, so "Play Music" and "OK" stay as is.
         return ". ".join(
@@ -115,9 +159,9 @@ class AccessibleObject:
             ]
         )
 
-    def speak_object(self):
+    def speak_object(self) -> None:
+        """Not built yet. Will speak this object."""
         # Add speaking behavior here
-        pass
 
 
 class MenuItem(AccessibleObject):
@@ -127,7 +171,25 @@ class MenuItem(AccessibleObject):
     presses Enter on it. It can be left out while a game is still being built.
     """
 
-    def __init__(self, name, on_activate=None, hint="", **traits):
+    def __init__(
+        self,
+        name: str,
+        on_activate: Callable[[MenuItem], None] | None = None,
+        hint: str = "",
+        **traits: Any,
+    ) -> None:
+        """
+        Make a menu item.
+
+        Args:
+            name: What the item says, like "Start game".
+            on_activate: Called with the item when the player presses
+                Enter on it, or None to do nothing.
+            hint: How to use it, spoken after a pause.
+            **traits: Any other AccessibleObject setting, like
+                hint_wait_time.
+        """
+
         super().__init__(name, "menu item", hint=hint, **traits)
         self.on_activate = on_activate
 
@@ -137,7 +199,18 @@ class Submenu(MenuItem):
     3" so the player knows it leads somewhere. Enter or Right Arrow opens it.
     """
 
-    def __init__(self, name, menu, hint="", **traits):
+    def __init__(self, name: str, menu: Menu, hint: str = "", **traits: Any) -> None:
+        """
+        Make a submenu item.
+
+        Args:
+            name: What the item says, like "Options".
+            menu: The Menu it opens.
+            hint: How to use it, spoken after a pause.
+            **traits: Any other AccessibleObject setting, like
+                hint_wait_time.
+        """
+
         super().__init__(name, hint=hint, **traits)
         self.role = "submenu"
         self.menu = menu
@@ -167,31 +240,72 @@ class Menu(Screen, AccessibleObject):
     or close twice.
     """
 
-    def __init__(self, title, hint=""):
+    def __init__(self, title: str, hint: str = "") -> None:
+        """
+        Make an empty menu.
+
+        Args:
+            title: The menu's name, spoken as "{title} menu" when it opens.
+            hint: How to use the menu, spoken after a pause.
+        """
+
         Screen.__init__(self, title)
         AccessibleObject.__init__(self, title, "menu", hint=hint)
         self.index = 0
-        self._hint_timer = None
+        self._hint_timer: Timer | None = None
         self._just_opened = False
         self._landed_silently = False
 
     # ---------- building ----------
 
     @property
-    def items(self):
+    def items(self) -> tuple[AccessibleObject, ...]:
         """The menu items, in order. Add them with add_item or add_child."""
         return self.children
 
-    def add_item(self, name, on_activate=None, hint="", **traits):
-        """Make a MenuItem, add it to the end of the menu, and return it."""
+    def add_item(
+        self,
+        name: str,
+        on_activate: Callable[[MenuItem], None] | None = None,
+        hint: str = "",
+        **traits: Any,
+    ) -> MenuItem:
+        """
+        Make a MenuItem, add it to the end of the menu, and return it.
+
+        Args:
+            name: What the item says.
+            on_activate: Called with the item when the player presses
+                Enter on it.
+            hint: How to use it, spoken after a pause.
+            **traits: Any other AccessibleObject setting.
+
+        Returns:
+            The new MenuItem.
+        """
+
         return self.add_child(MenuItem(name, on_activate, hint, **traits))
 
-    def add_submenu(self, name, menu, hint="", **traits):
-        """Make a Submenu item that opens menu, add it to the end, and return it."""
+    def add_submenu(
+        self, name: str, menu: Menu, hint: str = "", **traits: Any
+    ) -> Submenu:
+        """
+        Make a Submenu item that opens menu, add it to the end, and return it.
+
+        Args:
+            name: What the item says.
+            menu: The Menu it opens.
+            hint: How to use it, spoken after a pause.
+            **traits: Any other AccessibleObject setting.
+
+        Returns:
+            The new Submenu.
+        """
+
         return self.add_child(Submenu(name, menu, hint, **traits))
 
     @property
-    def focused(self):
+    def focused(self) -> AccessibleObject | None:
         """The item the player is on, or None if the menu is empty."""
         if not self._children:
             return None
@@ -199,15 +313,17 @@ class Menu(Screen, AccessibleObject):
 
     # ---------- the screen stack ----------
 
-    def on_pushed(self):
+    def on_pushed(self) -> None:
+        """Start at the top, since the menu just opened."""
         # Every time a menu opens, it starts at the top, like a real menu.
         self.index = 0
         self._just_opened = True
 
-    def on_popped(self):
+    def on_popped(self) -> None:
+        """Drop any waiting hint, since the menu closed."""
         self._cancel_hint()
 
-    def announce(self, prefix=""):
+    def announce(self, prefix: str = "") -> None:
         """Say "{title} menu" when it first opens, then just the item after
         that, like when the player comes back from a submenu or a game."""
         title = f"{self.title} menu" if self._just_opened else ""
@@ -219,7 +335,17 @@ class Menu(Screen, AccessibleObject):
 
     # ---------- keys ----------
 
-    def handle_key(self, event):
+    def handle_key(self, event: KeyEvent) -> bool:
+        """
+        Move, jump, activate or close, as the class docstring lists.
+
+        Args:
+            event: The key pressed.
+
+        Returns:
+            True if the menu used the key.
+        """
+
         if event.is_modifier:
             return False
         # Any key means the player has moved on, so a waiting hint is dropped.
@@ -253,8 +379,17 @@ class Menu(Screen, AccessibleObject):
             return False
         return True
 
-    def _handle_repeat(self, event):
-        """A held key repeating: only moving keys repeat, and quietly."""
+    def _handle_repeat(self, event: KeyEvent) -> bool:
+        """
+        A held key repeating: only moving keys repeat, and quietly.
+
+        Args:
+            event: The repeat press.
+
+        Returns:
+            True if the menu used it.
+        """
+
         if event.key == "down":
             self.move_to(self.index + 1, speak=False)
         elif event.key == "up":
@@ -265,8 +400,14 @@ class Menu(Screen, AccessibleObject):
             return False
         return True
 
-    def key_released(self, key):
-        """Speak the item the player landed on while holding a key."""
+    def key_released(self, key: str) -> None:
+        """
+        Speak the item the player landed on while holding a key.
+
+        Args:
+            key: The name of the key that came up.
+        """
+
         if self._landed_silently:
             self._landed_silently = False
             self.speak(self.focused.spoken_description)
@@ -274,18 +415,29 @@ class Menu(Screen, AccessibleObject):
 
     # ---------- actions ----------
 
-    def move_to(self, index, speak=True):
+    def move_to(self, index: int, speak: bool = True) -> None:
         """Focus the item at index, wrapping past either end, and speak it
         unless speak is False. Plays ui.menu.wrap when it wraps, and
-        ui.menu.move otherwise."""
+        ui.menu.move otherwise.
+
+        Args:
+            index: The item to focus, counting from 0. Past either end
+                wraps around.
+            speak: Whether to speak the item now.
+        """
         wrapped = index % len(self._children)
         sound = "ui.menu.move" if wrapped == index else "ui.menu.wrap"
         self._focus(wrapped, sound, speak)
 
-    def jump_to_letter(self, letter, speak=True):
+    def jump_to_letter(self, letter: str, speak: bool = True) -> None:
         """Focus the next item whose name starts with letter, looking past
         the current one and wrapping around, and speak it unless speak is
-        False. Plays ui.nothing if no item matches."""
+        False. Plays ui.nothing if no item matches.
+
+        Args:
+            letter: The letter or digit pressed.
+            speak: Whether to speak the item now.
+        """
         count = len(self._children)
         for step in range(1, count + 1):
             index = (self.index + step) % count
@@ -295,7 +447,7 @@ class Menu(Screen, AccessibleObject):
                 return
         self.app.sounds.play("ui.nothing")
 
-    def activate(self):
+    def activate(self) -> None:
         """Open the focused item's submenu, or call its on_activate function.
         Nothing extra is spoken, so whatever happens next speaks first."""
         item = self.focused
@@ -307,10 +459,17 @@ class Menu(Screen, AccessibleObject):
             if item.on_activate is not None:
                 item.on_activate(item)
 
-    def close(self, escaped):
+    def close(self, escaped: bool) -> bool:
         """Go back to the screen underneath, playing ui.menu.back. Leaving
         with Escape says "Menu closed" first. The bottom menu never closes
-        this way, so a game can't be quit by accident."""
+        this way, so a game can't be quit by accident.
+
+        Args:
+            escaped: True when the player pressed Escape.
+
+        Returns:
+            True if the menu closed, False for the bottom menu.
+        """
         if len(self.app.screens) < 2:
             return False
         self.app.sounds.play("ui.menu.back")
@@ -319,7 +478,16 @@ class Menu(Screen, AccessibleObject):
 
     # ---------- focus and hints ----------
 
-    def _focus(self, index, sound, speak=True):
+    def _focus(self, index: int, sound: str, speak: bool = True) -> None:
+        """
+        Focus an item, play a sound, and speak it or save it for later.
+
+        Args:
+            index: The item to focus, already wrapped.
+            sound: The registered sound to play, like "ui.menu.move".
+            speak: Whether to speak now, or when the held key comes up.
+        """
+
         self.index = index
         self.app.sounds.play(sound)
         if speak:
@@ -330,20 +498,23 @@ class Menu(Screen, AccessibleObject):
             # Spoken by key_released once the player lets go.
             self._landed_silently = True
 
-    def _start_hint(self):
+    def _start_hint(self) -> None:
+        """Start the timer for the focused item's hint, if it has one."""
         self._cancel_hint()
         item = self.focused
         if item is None or not item.hint:
             return
 
-        def speak_hint():
+        def speak_hint() -> None:
+            """Speak the hint, queued after whatever is speaking."""
             # Only if the player is still in this menu, on the same item.
             if self.app.top is self and self.focused is item:
                 self.speak(item.hint, interrupt=False)
 
         self._hint_timer = self.app.after(item.hint_wait_time, speak_hint)
 
-    def _cancel_hint(self):
+    def _cancel_hint(self) -> None:
+        """Stop the waiting hint timer, if there is one."""
         if self._hint_timer is not None:
             self._hint_timer.cancel()
             self._hint_timer = None

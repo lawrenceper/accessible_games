@@ -35,6 +35,8 @@ import socket
 import subprocess
 import sys
 import time
+from collections.abc import Callable
+from typing import Any
 
 # How many spoken lines to remember. Plenty for the caption view and
 # tests, without growing forever during a long game.
@@ -50,17 +52,23 @@ class Speaker:
     backend only fills in the four small methods at the bottom.
     """
 
-    def __init__(self):
-        self.history = []
+    def __init__(self) -> None:
+        """Start unmuted, with an empty history."""
+        self.history: list[str] = []
         self.muted = False
 
-    def speak(self, text, interrupt=True):
+    def speak(self, text: object, interrupt: bool = True) -> None:
         """
         Say some text.
 
         interrupt=True (the default) stops whatever is talking and says
         this right away, which is what focus changes want. False queues
         it after the current speech, which suits game events.
+
+        Args:
+            text: What to say. Anything that isn't text, like a Number,
+                is turned into text first. Empty text is skipped.
+            interrupt: Whether to stop current speech first.
         """
 
         text = str(text).strip()
@@ -76,37 +84,48 @@ class Speaker:
             self.silence()
         self._say(text)
 
-    def silence(self):
+    def silence(self) -> None:
         """Stop talking right now and forget anything queued."""
         self._stop()
 
-    def set_muted(self, muted):
-        """Turn speech off or on. Muting also silences current speech."""
+    def set_muted(self, muted: bool) -> None:
+        """
+        Turn speech off or on. Muting also silences current speech.
+
+        Args:
+            muted: True to turn speech off.
+        """
         self.muted = muted
         if muted:
             self.silence()
 
     @property
-    def last(self):
+    def last(self) -> str | None:
         """The most recent line spoken, or None."""
         return self.history[-1] if self.history else None
 
     # ---------- for backends to fill in ----------
 
-    def _say(self, text):
-        pass
+    def _say(self, text: str) -> None:
+        """
+        Start saying text. Backends fill this in.
 
-    def _stop(self):
-        pass
+        Args:
+            text: What to say, already stripped and not empty.
+        """
 
-    def pump(self):
+    def _stop(self) -> None:
+        """Stop talking right now. Backends fill this in."""
+
+    def pump(self) -> None:
         """Called once per frame by the Engine."""
 
     @property
-    def is_speaking(self):
+    def is_speaking(self) -> bool:
+        """True while speech is still going. Backends fill this in."""
         return False
 
-    def shutdown(self):
+    def shutdown(self) -> None:
         """Called once when the game closes."""
 
 
@@ -118,11 +137,13 @@ class RecordingSpeaker(Speaker):
     many times it was silenced, so tests can check interrupts too.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
+        """Start with an empty history and no silences counted."""
         super().__init__()
         self.silence_count = 0
 
-    def _stop(self):
+    def _stop(self) -> None:
+        """Count the silence instead of stopping anything."""
         self.silence_count += 1
 
 
@@ -149,11 +170,21 @@ class Pyttsx3Speaker(Speaker):
     ESTIMATE_STRETCH = 1.5
     ESTIMATE_PADDING = 1.0
 
-    def __init__(self, driver_name=None, engine=None, clock=time.monotonic):
+    def __init__(
+        self,
+        driver_name: str | None = None,
+        engine: Any = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         """
         driver_name picks a pyttsx3 driver, like "nsss" or "sapi5".
         None uses the computer's default. engine and clock exist so
         tests can pass in fakes.
+
+        Args:
+            driver_name: The pyttsx3 driver, or None for the default.
+            engine: A pyttsx3 engine to use, or None to start one.
+            clock: A function that returns the time in seconds.
         """
 
         super().__init__()
@@ -180,10 +211,12 @@ class Pyttsx3Speaker(Speaker):
             self._engine = None
 
     @property
-    def is_speaking(self):
+    def is_speaking(self) -> bool:
+        """True while pyttsx3 is still talking, as best it can tell."""
         return self._speaking
 
-    def pump(self):
+    def pump(self) -> None:
+        """Let pyttsx3 do its work and check whether speech has finished."""
         if self._engine is None:
             return
 
@@ -201,7 +234,8 @@ class Pyttsx3Speaker(Speaker):
             self._speaking = False
             self._seen_busy = False
 
-    def shutdown(self):
+    def shutdown(self) -> None:
+        """Stop pyttsx3 and end its loop."""
         engine, self._engine = self._engine, None
         if engine is None:
             return
@@ -211,7 +245,14 @@ class Pyttsx3Speaker(Speaker):
 
     # ---------- backend parts ----------
 
-    def _say(self, text):
+    def _say(self, text: str) -> None:
+        """
+        Hand text to pyttsx3, or print it if speech isn't working.
+
+        Args:
+            text: What to say.
+        """
+
         if self._engine is None:
             print(f"[speech] {text}")
             return
@@ -222,23 +263,42 @@ class Pyttsx3Speaker(Speaker):
         self._speaking = True
         self._call("say", text)
 
-    def _stop(self):
+    def _stop(self) -> None:
+        """Tell pyttsx3 to stop talking."""
         self._speaking = False
         self._seen_busy = False
         self._deadline = self._clock()
         if self._engine is not None:
             self._call("stop")
 
-    def _estimate_seconds(self, text):
+    def _estimate_seconds(self, text: str) -> float:
+        """
+        A generous guess at how long text takes to say, as a backup for
+        isBusy.
+
+        Args:
+            text: What's being said.
+
+        Returns:
+            Seconds, stretched and padded on purpose.
+        """
+
         rate = self._call("getProperty", "rate") or 200
         words = max(1, len(text.split()))
         return words / rate * 60 * self.ESTIMATE_STRETCH + self.ESTIMATE_PADDING
 
-    def _call(self, method, *args):
+    def _call(self, method: str, *args: Any) -> Any:
         """
         Call an engine method, swallowing errors so broken speech never
         crashes the game. The first error is printed; later ones aren't,
         so a broken driver doesn't flood the terminal every frame.
+
+        Args:
+            method: The engine method's name, like "say".
+            *args: What to pass it.
+
+        Returns:
+            What the method returned, or None if it failed.
         """
 
         try:
@@ -292,31 +352,44 @@ class SpeechDispatcherSpeaker(Speaker):
     SAFETY_WORDS_PER_MINUTE = 90
     SAFETY_PADDING = 2.0
 
-    def __init__(self, socket_path=None, connect=None, clock=time.monotonic):
+    def __init__(
+        self,
+        socket_path: str | None = None,
+        connect: Callable[[str], socket.socket] | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         """
         socket_path defaults to speech-dispatcher's usual place. connect
         and clock exist so tests can pass in fakes; connect takes a path
         and returns a connected socket.
+
+        Args:
+            socket_path: Where speech-dispatcher listens, or None for the
+                usual place.
+            connect: A function that connects to a path, or None for the
+                real one.
+            clock: A function that returns the time in seconds.
         """
 
         super().__init__()
         self._clock = clock
         self._connect = connect or _connect_unix_socket
         self._socket_path = socket_path or speechd_socket_path()
-        self._sock = None
+        self._sock: socket.socket | None = None
         self._buffer = b""
-        self._active = set()  # ids of our messages still being spoken
+        self._active: set[str] = set()  # ids of our messages still being spoken
         self._deadline = 0.0
-        self._last_attempt = None
+        self._last_attempt: float | None = None
         self._warned = False
         self._first_connection = True
         self._open()
 
     @property
-    def is_speaking(self):
+    def is_speaking(self) -> bool:
+        """True while any of our messages hasn't ended or been cancelled."""
         return bool(self._active) and self._clock() < self._deadline
 
-    def pump(self):
+    def pump(self) -> None:
         """Collect any end or cancel events speech-dispatcher sent."""
         if self._sock is None:
             return
@@ -339,7 +412,8 @@ class SpeechDispatcherSpeaker(Speaker):
         while (block := self._take_block()) is not None:
             self._handle_event(block)
 
-    def shutdown(self):
+    def shutdown(self) -> None:
+        """Stop our speech, say goodbye to speech-dispatcher, and hang up."""
         if self._sock is None:
             return
         with contextlib.suppress(OSError):
@@ -349,7 +423,14 @@ class SpeechDispatcherSpeaker(Speaker):
 
     # ---------- backend parts ----------
 
-    def _say(self, text):
+    def _say(self, text: str) -> None:
+        """
+        Send text to speech-dispatcher, or print it if it isn't reachable.
+
+        Args:
+            text: What to say.
+        """
+
         if self._sock is None:
             self._maybe_reconnect()
         if self._sock is None:
@@ -371,7 +452,8 @@ class SpeechDispatcherSpeaker(Speaker):
         self._deadline = start + words / self.SAFETY_WORDS_PER_MINUTE * 60
         self._deadline += self.SAFETY_PADDING
 
-    def _stop(self):
+    def _stop(self) -> None:
+        """Cancel our own speech."""
         self._active.clear()
         self._deadline = self._clock()
         if self._sock is None:
@@ -383,7 +465,8 @@ class SpeechDispatcherSpeaker(Speaker):
 
     # ---------- the connection ----------
 
-    def _open(self):
+    def _open(self) -> None:
+        """Connect and set up the connection, or note the failure."""
         self._last_attempt = self._clock()
         try:
             self._sock = self._connect(self._socket_path)
@@ -400,18 +483,27 @@ class SpeechDispatcherSpeaker(Speaker):
         except OSError as error:
             self._fail(error)
 
-    def _maybe_reconnect(self):
+    def _maybe_reconnect(self) -> None:
+        """Try connecting again, if it's been long enough since the last try."""
         waited = self._clock() - self._last_attempt
         if waited >= self.RECONNECT_WAIT:
             self._open()
 
-    def _fail(self, error):
+    def _fail(self, error: Exception) -> None:
+        """
+        Hang up after an error, printing a note the first time.
+
+        Args:
+            error: What went wrong.
+        """
+
         if not self._warned:
             print(f"speech-dispatcher unavailable ({error}). Printing instead.")
             self._warned = True
         self._close()
 
-    def _close(self):
+    def _close(self) -> None:
+        """Close the socket and forget any messages in flight."""
         if self._sock is not None:
             with contextlib.suppress(OSError):
                 self._sock.close()
@@ -420,16 +512,34 @@ class SpeechDispatcherSpeaker(Speaker):
 
     # ---------- talking SSIP ----------
 
-    def _command(self, line, expect="2"):
-        """Send one command and return its reply lines."""
+    def _command(self, line: str, expect: str = "2") -> list[str]:
+        """
+        Send one command and return its reply lines.
+
+        Args:
+            line: The SSIP command, like "CANCEL self".
+            expect: What the reply code must start with.
+
+        Returns:
+            The reply's lines.
+
+        Raises:
+            ConnectionError: If the reply doesn't start with expect.
+        """
         self._sock.sendall(line.encode("utf-8") + b"\r\n")
         return self._read_reply(expect)
 
-    def _send_text(self, text):
+    def _send_text(self, text: str) -> list[str]:
         """
         Send the text after SPEAK. Each line ends with \\r\\n, a lone dot
         ends the message, and a line that starts with a dot gets a second
         dot so it isn't mistaken for the end.
+
+        Args:
+            text: What to say.
+
+        Returns:
+            The reply's lines. The first holds the message id.
         """
 
         lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
@@ -438,10 +548,20 @@ class SpeechDispatcherSpeaker(Speaker):
         self._sock.sendall(data.encode("utf-8"))
         return self._read_reply("225")
 
-    def _read_reply(self, expect):
+    def _read_reply(self, expect: str) -> list[str]:
         """
         Wait for the reply to our last command. Events that arrive
         first are handled along the way.
+
+        Args:
+            expect: What the reply code must start with.
+
+        Returns:
+            The reply's lines.
+
+        Raises:
+            ConnectionError: If speech-dispatcher hangs up or replies
+                with something unexpected.
         """
 
         while True:
@@ -459,11 +579,14 @@ class SpeechDispatcherSpeaker(Speaker):
                 raise ConnectionError(f"unexpected reply: {block[-1]}")
             return block
 
-    def _take_block(self):
+    def _take_block(self) -> list[str] | None:
         """
         Take one complete reply out of the buffer, as a list of lines.
         A reply ends at a line whose fourth character is a space, like
         "225 OK MESSAGE QUEUED". Lines before it use a dash instead.
+
+        Returns:
+            The reply's lines, or None if no complete reply has arrived.
         """
 
         lines = []
@@ -477,10 +600,13 @@ class SpeechDispatcherSpeaker(Speaker):
                 return lines
         return None
 
-    def _handle_event(self, block):
+    def _handle_event(self, block: list[str]) -> None:
         """
         702 means a message ended and 703 means it was cancelled. The
         first line holds the message id, like "702-15".
+
+        Args:
+            block: The event's lines.
         """
 
         code = block[-1][:3]
@@ -488,10 +614,13 @@ class SpeechDispatcherSpeaker(Speaker):
             self._active.discard(block[0][4:])
 
 
-def speechd_socket_path():
+def speechd_socket_path() -> str:
     """
     Where speech-dispatcher listens: the SPEECHD_ADDRESS setting if
     there is one, otherwise its usual spot in the runtime folder.
+
+    Returns:
+        The socket's path.
     """
 
     address = os.environ.get("SPEECHD_ADDRESS", "")
@@ -504,10 +633,16 @@ def speechd_socket_path():
     return os.path.expanduser("~/.cache/speech-dispatcher/speechd.sock")
 
 
-def _connect_unix_socket(path):
+def _connect_unix_socket(path: str) -> socket.socket:
     """
     Connect to speech-dispatcher. If it isn't running yet, start it the
     same way spd-say would, then try once more.
+
+    Args:
+        path: The socket's path.
+
+    Returns:
+        The connected socket.
     """
 
     try:
@@ -522,7 +657,17 @@ def _connect_unix_socket(path):
         return _open_unix_socket(path)
 
 
-def _open_unix_socket(path):
+def _open_unix_socket(path: str) -> socket.socket:
+    """
+    Connect to a Unix socket, closing it again if that fails.
+
+    Args:
+        path: The socket's path.
+
+    Returns:
+        The connected socket.
+    """
+
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
         sock.connect(path)
@@ -532,11 +677,14 @@ def _open_unix_socket(path):
     return sock
 
 
-def default_speaker():
+def default_speaker() -> Speaker:
     """
     The best Speaker for this computer: speech-dispatcher on Linux, and
     pyttsx3 everywhere else. (pyttsx3's Linux driver can't run in
     external loop mode, so it isn't an option there.)
+
+    Returns:
+        The new Speaker.
     """
 
     if sys.platform.startswith("linux"):
@@ -544,7 +692,7 @@ def default_speaker():
     return Pyttsx3Speaker()
 
 
-def _pump_macos_run_loop():
+def _pump_macos_run_loop() -> None:
     """
     Give the macOS run loop a tiny, non-blocking turn, so the Mac voice
     can report that it finished a sentence promptly. Borrowed from the

@@ -51,7 +51,7 @@ class KeyEvent:
     repeat: bool = False
 
     @property
-    def primary(self):
+    def primary(self) -> bool:
         """
         The main shortcut modifier: Command on macOS, Control elsewhere.
         For example, the settings key is primary plus comma.
@@ -60,7 +60,7 @@ class KeyEvent:
         return self.command if IS_MAC else self.control
 
     @property
-    def is_modifier(self):
+    def is_modifier(self) -> bool:
         """True when this press is just a modifier key on its own."""
         return self.key in ("shift", "control", "alt", "command")
 
@@ -88,20 +88,28 @@ class KeyRepeat:
     with update(seconds), and gets back the repeat presses that are due.
     """
 
-    def __init__(self):
-        self.held = None
+    def __init__(self) -> None:
+        """Start with no key held."""
+
+        self.held: KeyEvent | None = None
         self._seconds_held = 0.0
         self._next_repeat = REPEAT_DELAY
 
-    def press(self, event):
-        """A key went down. It becomes the held key, unless it's a modifier."""
+    def press(self, event: KeyEvent) -> None:
+        """
+        A key went down. It becomes the held key, unless it's a modifier.
+
+        Args:
+            event: The KeyEvent for the key that went down.
+        """
+
         if event.is_modifier:
             return
         self.held = event
         self._seconds_held = 0.0
         self._next_repeat = REPEAT_DELAY
 
-    def release(self, key):
+    def release(self, key: str) -> bool:
         """
         A key came up. Returns True if it was the held key, which stops
         repeating.
@@ -112,12 +120,22 @@ class KeyRepeat:
         self.held = None
         return True
 
-    def stop(self):
+    def stop(self) -> None:
         """Forget the held key, like when the window loses focus."""
         self.held = None
 
-    def update(self, seconds):
-        """Move time along and return a list of the repeat presses due."""
+    def update(self, seconds: float) -> list[KeyEvent]:
+        """
+        Move time along and collect the repeat presses that are due.
+
+        Args:
+            seconds: How long since the last update.
+
+        Returns:
+            A list of KeyEvents with repeat set to True, empty if no
+            repeat is due or no key is held.
+        """
+
         if self.held is None:
             return []
         self._seconds_held += seconds
@@ -129,7 +147,14 @@ class KeyRepeat:
         return repeats
 
 
-def _build_names():
+def _build_names() -> dict[int, str]:
+    """
+    Make the phrasebook from pygame key codes to the framework's names.
+
+    Returns:
+        A dictionary from each pygame key code to its key name.
+    """
+
     names = {
         pygame.K_UP: "up",
         pygame.K_DOWN: "down",
@@ -174,12 +199,18 @@ def _build_names():
 _NAMES = _build_names()
 
 
-def translate(pygame_key, pygame_mods=0, text=""):
+def translate(pygame_key: int, pygame_mods: int = 0, text: str = "") -> KeyEvent | None:
     """
     Turn a pygame key code and modifier flags into a KeyEvent.
 
-    Returns None for keys the framework doesn't know yet, so the Engine
-    can quietly ignore them.
+    Args:
+        pygame_key: pygame's code for the key.
+        pygame_mods: pygame's flags for the modifier keys held down.
+        text: The character the key typed, if any.
+
+    Returns:
+        A KeyEvent, or None for keys the framework doesn't know yet, so
+        the Engine can quietly ignore them.
     """
 
     name = _NAMES.get(pygame_key)

@@ -21,7 +21,7 @@ Run it:
     uv run python examples/menu_demo.py
 """
 
-from soundstage_games import App, Menu, Screen
+from soundstage_games import App, Menu, MenuItem, Screen
 
 app = App(
     "Menu demo",
@@ -32,23 +32,54 @@ app = App(
 
 
 class GameScreen(Screen):
-    def __init__(self):
+    """A stand-in for the game itself. Escape goes back to the menu."""
+
+    def __init__(self) -> None:
+        """Make the screen, titled with what it stands in for."""
         super().__init__("The game would start here. Escape to go back")
 
 
-def start_game(item):
+def start_game(item: MenuItem) -> None:
+    """
+    Open the stand-in game screen.
+
+    Args:
+        item: The Start game menu item.
+    """
+
     app.push(GameScreen())
 
 
-def about(item):
+def about(item: MenuItem) -> None:
+    """
+    Say the game's title, artist and copyright.
+
+    Args:
+        item: The About menu item.
+    """
+
     app.speaker.speak(f"{app.title}, by {app.artist}. Copyright {app.copyright}.")
 
 
-def quit_game(item):
+def quit_game(item: MenuItem) -> None:
+    """
+    Quit the demo.
+
+    Args:
+        item: The Quit menu item.
+    """
+
     app.quit()
 
 
-def toggle_music(item):
+def toggle_music(item: MenuItem) -> None:
+    """
+    Switch the Music item between on and off, and say which.
+
+    Args:
+        item: The Music menu item, whose value says on or off.
+    """
+
     on = item.descriptive_value == "on"
     item.descriptive_value = "off" if on else "on"
     app.speaker.speak(f"Music {item.descriptive_value}")

@@ -10,12 +10,26 @@ Menus, dialogs, the help reader, the console and the game area will all
 be Screens. For now, games can subclass Screen directly.
 """
 
+from __future__ import annotations
 
-def joined(*parts):
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .app import App
+    from .keys import KeyEvent
+
+
+def joined(*parts: str) -> str:
     """
     Join the parts that aren't empty with periods, so a screen reader
     pauses between them: joined("Menu closed", "Main") is
     "Menu closed. Main".
+
+    Args:
+        *parts: The pieces of text to join. Empty ones are skipped.
+
+    Returns:
+        The joined text.
     """
 
     return ". ".join(part for part in parts if part)
@@ -31,15 +45,22 @@ class Screen:
     self.app.push() and self.app.pop().
     """
 
-    def __init__(self, title):
-        self.title = title
-        self.app = None
+    def __init__(self, title: str) -> None:
+        """
+        Make a screen.
 
-    def speak(self, text, interrupt=True):
+        Args:
+            title: What the screen is called, spoken when it's pushed.
+        """
+
+        self.title = title
+        self.app: App | None = None
+
+    def speak(self, text: str, interrupt: bool = True) -> None:
         """A shortcut for speaking through the app's Speaker."""
         self.app.speaker.speak(text, interrupt)
 
-    def announce(self, prefix=""):
+    def announce(self, prefix: str = "") -> None:
         """
         Say where the player is. Called when the screen is pushed and
         again when the player comes back to it. The default just speaks
@@ -53,7 +74,7 @@ class Screen:
 
         self.speak(joined(prefix, self.title))
 
-    def handle_key(self, event):
+    def handle_key(self, event: KeyEvent) -> bool:
         """
         Respond to a KeyEvent. Return True if the key was used.
 
@@ -68,18 +89,18 @@ class Screen:
             return True
         return False
 
-    def key_released(self, key):
+    def key_released(self, key: str) -> None:
         """
         Called when a held key comes back up, with its name. Only the
         key that was repeating counts. A menu uses this to speak the
         item the player landed on after holding an arrow.
         """
 
-    def update(self, seconds):
+    def update(self, seconds: float) -> None:
         """Called once per frame with the seconds since the last frame."""
 
-    def on_pushed(self):
+    def on_pushed(self) -> None:
         """Called right after this screen goes on the stack."""
 
-    def on_popped(self):
+    def on_popped(self) -> None:
         """Called right after this screen comes off the stack."""

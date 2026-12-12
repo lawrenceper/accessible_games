@@ -13,17 +13,28 @@ from soundstage_games.typed import Typed
 
 
 class GameObject:
+    """A thing in a game whose attributes only take the right type."""
+
     name = Typed(str)
     role = Typed(str)
     hp = Typed(int)
 
-    def __init__(self, name, role, hp=100):
+    def __init__(self, name: str, role: str, hp: int = 100) -> None:
+        """
+        Make a game object. Wrong types raise TypeError right here.
+
+        Args:
+            name: What it's called.
+            role: What kind of thing it is.
+            hp: Its hit points.
+        """
         self.name = name
         self.role = role
         self.hp = hp
 
 
-def main():
+def main() -> None:
+    """Make one good object, then show two mistakes being caught."""
     sword = GameObject("iron sword", "weapon")
     print(f"Made {sword.name}, a {sword.role} with {sword.hp} hp.")
 

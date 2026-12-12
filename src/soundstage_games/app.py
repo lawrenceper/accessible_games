@@ -25,9 +25,14 @@ the sound registry, so games register sounds with app.sounds.register
 app.sounds.play. The registry makes every sound when the game starts.
 """
 
+from __future__ import annotations
+
 import os
 import sys
 import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import pygame
 
@@ -39,6 +44,10 @@ from .speech import RecordingSpeaker, default_speaker
 from .synth import Synth
 from .ui_sounds import register_ui_sounds
 
+if TYPE_CHECKING:
+    from .screens import Screen
+    from .speech import Speaker
+
 WINDOW_SIZE = (640, 480)
 
 # Played the moment a game has loaded, on every platform, so the player
@@ -46,10 +55,13 @@ WINDOW_SIZE = (640, 480)
 READY_SOUND = "ui.app.ready"
 
 
-def macos_run_loop():
+def macos_run_loop() -> Any:
     """
-    The main thread's macOS run loop, or None anywhere else (or if
-    PyObjC, which pyttsx3 brings along on macOS, is missing).
+    Find the main thread's macOS run loop.
+
+    Returns:
+        The NSRunLoop, or None anywhere else (or if PyObjC, which
+        pyttsx3 brings along on macOS, is missing).
     """
 
     if sys.platform != "darwin":
@@ -61,7 +73,7 @@ def macos_run_loop():
     return NSRunLoop.currentRunLoop()
 
 
-def wait_in_run_loop(run_loop, deadline):
+def wait_in_run_loop(run_loop: Any, deadline: float) -> None:
     """
     Wait until deadline (a time.monotonic() time) inside the macOS run
     loop, instead of truly sleeping.
@@ -77,6 +89,10 @@ def wait_in_run_loop(run_loop, deadline):
 
     If the run loop has nothing to listen to, it returns straight away
     instead of waiting, so then this just sleeps.
+
+    Args:
+        run_loop: The NSRunLoop from macos_run_loop().
+        deadline: When to stop waiting, as a time.monotonic() time.
     """
 
     from Foundation import NSDate, NSDefaultRunLoopMode
@@ -99,35 +115,48 @@ class Timer:
     gets skipped when the player has already arrowed away.
     """
 
-    def __init__(self, seconds, callback):
+    def __init__(self, seconds: float, callback: Callable[[], None]) -> None:
+        """
+        Set a timer. Use App.after instead of making one directly.
+
+        Args:
+            seconds: How long until it rings.
+            callback: The function to call, taking nothing.
+        """
+
         self.seconds_left = seconds
         self.callback = callback
         self.cancelled = False
         self.finished = False
 
     @property
-    def waiting(self):
+    def waiting(self) -> bool:
         """True until the timer has rung or been cancelled."""
         return not (self.cancelled or self.finished)
 
-    def cancel(self):
+    def cancel(self) -> None:
         """Stop the timer from ever calling its function. Safe to call twice."""
         self.cancelled = True
 
 
 class App:
+    """
+    The Engine: owns pygame, the window, the main loop, speech, sound,
+    the screen stack and timers. Every game makes one App.
+    """
+
     def __init__(
         self,
-        title,
-        artist="",
-        copyright="",
-        license="",
-        speaker=None,
-        headless=False,
-        fps=60,
-        sample_rate=DEFAULT_SAMPLE_RATE,
-        cache_folder=None,
-    ):
+        title: str,
+        artist: str = "",
+        copyright: str = "",
+        license: str = "",
+        speaker: Speaker | None = None,
+        headless: bool = False,
+        fps: int = 60,
+        sample_rate: int = DEFAULT_SAMPLE_RATE,
+        cache_folder: str | Path | None = None,
+    ) -> None:
         """
         title, artist, copyright and license describe the game, which
         has its own license separate from the framework's.
@@ -140,6 +169,19 @@ class App:
         cache_folder is where made sounds are kept so the next start is
         quick, ~/.soundstage/cache if left out. Headless games don't use
         a cache unless given a folder, so tests never touch the real one.
+
+        Args:
+            title: The game's name, also the window title.
+            artist: Who made the game.
+            copyright: The game's copyright line.
+            license: The game's license.
+            speaker: The Speaker to use, or None for the default.
+            headless: True to run with no window, sound card or voice,
+                for tests.
+            fps: Frames a second.
+            sample_rate: Samples a second for sound.
+            cache_folder: Where to keep made sounds, or None for the
+                default.
         """
 
         self.title = title
@@ -160,30 +202,35 @@ class App:
         self.sounds = SoundRegistry(self.mixer, self.synth, cache, game_name=title)
         register_ui_sounds(self.sounds)
 
-        self.screens = []
-        self._timers = []
+        self.screens: list[Screen] = []
+        self._timers: list[Timer] = []
         self.key_repeat = KeyRepeat()
         self.running = False
         self._started = False
-        self._clock = None
-        self._run_loop = None
+        self._clock: pygame.time.Clock | None = None
+        self._run_loop: Any = None
         self._last_frame = 0.0
 
     # ---------- the screen stack ----------
 
     @property
-    def top(self):
+    def top(self) -> Screen | None:
         """The screen on top of the stack, or None if it's empty."""
         return self.screens[-1] if self.screens else None
 
-    def push(self, screen):
-        """Put a screen on top and announce it."""
+    def push(self, screen: Screen) -> None:
+        """
+        Put a screen on top and announce it.
+
+        Args:
+            screen: The screen to push.
+        """
         screen.app = self
         self.screens.append(screen)
         screen.on_pushed()
         screen.announce()
 
-    def pop(self, prefix=""):
+    def pop(self, prefix: str = "") -> Screen | None:
         """
         Take the top screen off and re-announce the one underneath.
         Popping the last screen ends the game.
@@ -191,6 +238,12 @@ class App:
         prefix, if given, is said first in the same breath as the
         re-announcement, like "Menu closed. Options. Menu item. 2 of 3",
         so the new announcement doesn't cut it off.
+
+        Args:
+            prefix: Something to say first, or empty text for nothing.
+
+        Returns:
+            The screen that came off, or None if the stack was empty.
         """
 
         if not self.screens:
@@ -208,7 +261,7 @@ class App:
 
     # ---------- timers ----------
 
-    def after(self, seconds, callback):
+    def after(self, seconds: float, callback: Callable[[], None]) -> Timer:
         """
         Call callback (a function that takes nothing) once, seconds from
         now, unless it's cancelled first. Returns the Timer, so the
@@ -216,17 +269,27 @@ class App:
 
         Time only moves when frames run, so in tests, app.step(seconds)
         moves timers along too.
+
+        Args:
+            seconds: How long to wait.
+            callback: The function to call, taking nothing.
+
+        Returns:
+            The new Timer.
         """
 
         timer = Timer(seconds, callback)
         self._timers.append(timer)
         return timer
 
-    def update_timers(self, seconds):
+    def update_timers(self, seconds: float) -> None:
         """
         Wind every waiting timer down by seconds, and call the ones that
         run out. step() does this each frame. A timer made by another
         timer's function starts counting on the next frame.
+
+        Args:
+            seconds: How much time has passed.
         """
 
         for timer in list(self._timers):
@@ -241,7 +304,8 @@ class App:
     # ---------- speech ----------
 
     @property
-    def speaker(self):
+    def speaker(self) -> Speaker:
+        """The game's Speaker, started the first time it's needed."""
         # Speech starts lazily, after the window exists, because on
         # macOS it's happiest starting once pygame is up.
         if self._speaker is None:
@@ -250,36 +314,54 @@ class App:
 
     # ---------- keys ----------
 
-    def press(self, key, text="", **modifiers):
+    def press(self, key: str, text: str = "", **modifiers: bool) -> None:
         """
         Simulate a quick key press and release, as if the player tapped
         it. Mostly for tests, like app.press("down") or
         app.press("s", control=True).
+
+        Args:
+            key: The key's name, like "down".
+            text: The character it types, if any.
+            **modifiers: Modifier flags like shift=True or control=True.
         """
 
         self.hold(key, text, **modifiers)
         self.release(key)
 
-    def hold(self, key, text="", **modifiers):
+    def hold(self, key: str, text: str = "", **modifiers: bool) -> None:
         """
         Simulate a key going down and staying down, for testing key
         repeat. Run frames with step(seconds) to let it repeat, then
         call release(key).
+
+        Args:
+            key: The key's name.
+            text: The character it types, if any.
+            **modifiers: Modifier flags like shift=True.
         """
 
         self.handle_key(KeyEvent(key, text, **modifiers))
 
-    def release(self, key):
-        """Simulate a key coming back up."""
+    def release(self, key: str) -> None:
+        """
+        Simulate a key coming back up.
+
+        Args:
+            key: The key's name.
+        """
         self.handle_key_up(key)
 
-    def handle_key(self, event):
+    def handle_key(self, event: KeyEvent) -> None:
         """
         Send a KeyEvent through the framework.
 
         Control on its own silences speech from anywhere, like a real
         screen reader. Everything else goes to the top screen. A fresh
         press (not a repeat) also becomes the key that repeats if held.
+
+        Args:
+            event: The key press.
         """
 
         if not event.repeat:
@@ -290,11 +372,14 @@ class App:
         if self.top is not None:
             self.top.handle_key(event)
 
-    def handle_key_up(self, key):
+    def handle_key_up(self, key: str) -> None:
         """
         A key came up. If it was the held, repeating key, it stops, and
         the top screen hears about it through key_released, so a menu
         can speak the item the player landed on.
+
+        Args:
+            key: The name of the key that came up.
         """
 
         if self.key_repeat.release(key) and self.top is not None:
@@ -302,7 +387,7 @@ class App:
 
     # ---------- running ----------
 
-    def start(self):
+    def start(self) -> None:
         """
         Start the sound, make every sound, then open the window. run()
         calls this for you.
@@ -333,7 +418,7 @@ class App:
         self._started = True
         self.running = True
 
-    def _paint(self):
+    def _paint(self) -> None:
         """
         Fill the window with plain black and hand that picture to the
         desktop. Games here have no graphics, but a window has to show
@@ -349,12 +434,15 @@ class App:
             surface.fill((0, 0, 0))
             pygame.display.flip()
 
-    def step(self, seconds):
+    def step(self, seconds: float) -> None:
         """
         Run one frame: read pygame events, repeat a held key, pump
         speech, slide any volume or pan glides along, ring any timers that are due, and update
         the top screen. Tests can call
         this directly to move time forward.
+
+        Args:
+            seconds: How long this frame lasted.
         """
 
         for event in pygame.event.get():
@@ -386,11 +474,14 @@ class App:
         if self.top is not None:
             self.top.update(seconds)
 
-    def run(self, first_screen=None):
+    def run(self, first_screen: Screen | None = None) -> None:
         """
         Start the game and keep it going until it quits. The ready chime
         plays first, then the first screen, if given, is pushed and
         announced right away.
+
+        Args:
+            first_screen: The screen to start on, or None.
         """
 
         self.start()
@@ -404,12 +495,15 @@ class App:
         finally:
             self.shutdown()
 
-    def _wait_for_next_frame(self):
+    def _wait_for_next_frame(self) -> float:
         """
         Wait until the next frame is due, and return how many seconds
         have passed since the last one. macOS waits in its run loop so
         VoiceOver never has to wait (see wait_in_run_loop). Everywhere
         else, pygame's clock does the waiting.
+
+        Returns:
+            Seconds since the last frame.
         """
 
         if self._run_loop is None:
@@ -420,11 +514,11 @@ class App:
         self._last_frame = now
         return seconds
 
-    def quit(self):
+    def quit(self) -> None:
         """Ask the main loop to stop after this frame."""
         self.running = False
 
-    def shutdown(self):
+    def shutdown(self) -> None:
         """Stop speech and sound and close pygame. Safe to call more than once."""
         self.mixer.shutdown()
         if self._speaker is not None:

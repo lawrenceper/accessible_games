@@ -20,6 +20,28 @@ Speech errors must never crash a game. Broad exception catches in speech.py are 
 
 Keep code simple and readable over clever. Lawrence reads and maintains it.
 
+Every module, class, function and method in src, examples and tools gets a docstring and full type hints (every argument and the return, including -> None). Docstrings open with a plain sentence saying what it does, then list the details in Google style sections, each only when it applies: Args: (one line per argument, name then a colon then what it is), Returns: (what comes back), and Raises: (which errors and when). Example:
+
+```python
+def pan_volumes(pan: float, volume: float = 1.0) -> tuple[float, float]:
+    """
+    Turn a pan and a volume into left and right volumes.
+
+    Args:
+        pan: -1 for left, 0 for centre, 1 for right.
+        volume: From 0 to 1.
+
+    Returns:
+        The (left, right) volumes.
+    """
+```
+
+Files use from __future__ import annotations when a hint names a class defined later or one imported only under TYPE_CHECKING (to avoid circular imports, like Screen and App). Use Any only when a value really can be anything, like a setting's value. Tests are exempt for now (their names say what they check). This finds anything missing:
+
+```bash
+uv run ruff check src examples tools --select D1,ANN --ignore ANN401
+```
+
 ## Commands
 
 ```bash

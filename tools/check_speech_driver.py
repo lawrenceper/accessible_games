@@ -22,7 +22,12 @@ Run it:
 import sys
 
 
-def check_pyttsx3():
+def check_pyttsx3() -> None:
+    """
+    Start pyttsx3, list its voices, and run its external loop briefly,
+    printing what it finds. Any failure raises.
+    """
+
     import pyttsx3
 
     engine = pyttsx3.init()
@@ -40,7 +45,8 @@ def check_pyttsx3():
     print("external loop: works")
 
 
-def check_speech_dispatcher():
+def check_speech_dispatcher() -> None:
+    """Try connecting to speech-dispatcher and print whether it worked."""
     from soundstage_games.speech import SpeechDispatcherSpeaker
 
     speaker = SpeechDispatcherSpeaker()
@@ -49,7 +55,14 @@ def check_speech_dispatcher():
     speaker.shutdown()
 
 
-def main():
+def main() -> int:
+    """
+    Run the check for this computer's speech backend.
+
+    Returns:
+        0 if it passed, or 1 if the pyttsx3 check failed.
+    """
+
     print(f"platform: {sys.platform}")
     if sys.platform.startswith("linux"):
         check_speech_dispatcher()

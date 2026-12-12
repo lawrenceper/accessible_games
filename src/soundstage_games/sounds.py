@@ -45,13 +45,25 @@ Mixer. A sound registered after that is made right away. Recipes are
 kept in the sound cache (see cache.py), so the next start is quick.
 """
 
+from __future__ import annotations
+
 import random
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
-from .cache import file_name, recipe_fingerprint, wave_key
-from .mixer import BUSES
+import numpy as np
+
+from .cache import SoundCache, file_name, recipe_fingerprint, wave_key
+from .mixer import BUSES, Handle, Mixer
+from .synth import Synth
+
+# A recipe takes the Synth and a seed and returns a wave.
+Recipe = Callable[[Synth, int], np.ndarray]
+# Anything register accepts as how to make a sound.
+Source = Recipe | str | Path | np.ndarray | list[str | Path | np.ndarray]
 
 # How many of the most recently played variants are skipped when picking
 # the next one. A sound with fewer variants holds back fewer, so there's
@@ -75,18 +87,32 @@ class SoundEntry:
 
 
 class SoundRegistry:
-    def __init__(self, mixer, synth, cache=None, game_name="game"):
+    """Every sound a game uses, by name. The App owns one as app.sounds."""
+
+    def __init__(
+        self,
+        mixer: Mixer,
+        synth: Synth,
+        cache: SoundCache | None = None,
+        game_name: str = "game",
+    ) -> None:
         """
         cache is a SoundCache, or None to make every sound fresh each
         time. game_name picks the game's own cache file.
+
+        Args:
+            mixer: The Mixer sounds are loaded into and played on.
+            synth: The Synth recipes are given.
+            cache: Where made sounds are kept, or None.
+            game_name: The game's title, for its cache file.
         """
 
         self.mixer = mixer
         self.synth = synth
         self.cache = cache
         self.game_name = game_name
-        self._entries = {}
-        self._recent = {}
+        self._entries: dict[str, SoundEntry] = {}
+        self._recent: dict[str, deque[int]] = {}
         self._rng = random.Random()
         self._loaded = False
 
@@ -94,16 +120,16 @@ class SoundRegistry:
 
     def register(
         self,
-        name,
-        source,
-        caption="",
-        description="",
-        bus="effects",
-        volume=1.0,
-        variants=1,
-        seed=0,
-        builtin=False,
-    ):
+        name: str,
+        source: Source,
+        caption: str = "",
+        description: str = "",
+        bus: str = "effects",
+        volume: float = 1.0,
+        variants: int = 1,
+        seed: int = 0,
+        builtin: bool = False,
+    ) -> None:
         """
         Add a sound, or replace one with the same name.
 
@@ -112,6 +138,21 @@ class SoundRegistry:
         recipes. builtin is for the framework's own sounds: a built-in
         never replaces a sound the game registered under the same name,
         so the game's version always wins.
+
+        Args:
+            name: The sound's name, like "door.open".
+            source: How to make it.
+            caption: A short phrase for the caption view.
+            description: A sentence for the sound tutorial.
+            bus: Which bus it plays on: ui, effects, ambience or music.
+            volume: Its usual volume, from 0 to 1.
+            variants: How many takes a recipe makes.
+            seed: The first take's seed.
+            builtin: True for the framework's own sounds.
+
+        Raises:
+            ValueError: For an unknown bus, fewer than one variant, or
+                variants on something that isn't a recipe.
         """
 
         if bus not in BUSES:
@@ -143,22 +184,48 @@ class SoundRegistry:
         if self._loaded:
             self._make([entry], keep_others=True)
 
-    def has(self, name):
+    def has(self, name: str) -> bool:
+        """
+        Check whether a sound is registered.
+
+        Args:
+            name: The sound's name.
+
+        Returns:
+            True if a sound with that name is registered.
+        """
+
         return name in self._entries
 
-    def entry(self, name):
-        """The SoundEntry for a name, with its caption, description and so on."""
+    def entry(self, name: str) -> SoundEntry:
+        """
+        The SoundEntry for a name, with its caption, description and so on.
+
+        Args:
+            name: The sound's name.
+
+        Returns:
+            Its SoundEntry.
+
+        Raises:
+            KeyError: If no sound has that name.
+        """
         if name not in self._entries:
             raise KeyError(f"no sound named {name!r} has been registered")
         return self._entries[name]
 
-    def entries(self):
-        """Every registered sound, in the order they were first registered."""
+    def entries(self) -> list[SoundEntry]:
+        """
+        Every registered sound, in the order they were first registered.
+
+        Returns:
+            A list of SoundEntry.
+        """
         return list(self._entries.values())
 
     # ---------- making the sounds ----------
 
-    def load_all(self):
+    def load_all(self) -> None:
         """
         Make every registered sound, or read it from the cache, and hand
         it to the Mixer. The App calls this when the game starts.
@@ -167,17 +234,21 @@ class SoundRegistry:
         self._make(list(self._entries.values()), keep_others=False)
         self._loaded = True
 
-    def _make(self, entries, keep_others):
+    def _make(self, entries: list[SoundEntry], keep_others: bool) -> None:
         """
         Hand these entries' waves to the Mixer. Recipes are gathered up by
         cache file, so each file is read once and saved at most once.
+
+        Args:
+            entries: The sounds to make.
+            keep_others: Whether cache files keep waves not asked for.
         """
 
         # For each cache file: key -> how to make that wave.
-        jobs = {}
+        jobs: dict[str, dict[str, Callable[[], np.ndarray]]] = {}
         # For each entry: the list of (cache file, key) for its variants,
         # or None for a variant that's made fresh with no cache.
-        plans = {}
+        plans: dict[str, list[Any]] = {}
         for entry in entries:
             if not callable(entry.source):
                 continue
@@ -214,24 +285,65 @@ class SoundRegistry:
                 waves = [entry.source]
             self.mixer.load(entry.name, waves)
 
-    def _maker(self, recipe, seed):
+    def _maker(self, recipe: Recipe, seed: int) -> Callable[[], np.ndarray]:
+        """
+        Wrap a recipe and seed into a function that takes nothing, so the
+        cache can make the wave only if it needs to.
+
+        Args:
+            recipe: The recipe.
+            seed: The seed to make it with.
+
+        Returns:
+            A function that makes the wave.
+        """
+
         return lambda: recipe(self.synth, seed)
 
-    def _cache_file(self, entry):
-        """Which cache file a sound lives in (see cache.py)."""
+    def _cache_file(self, entry: SoundEntry) -> str:
+        """
+        Which cache file a sound lives in (see cache.py).
+
+        Args:
+            entry: The sound.
+
+        Returns:
+            The cache file's name, like "builtin-ui" or "game-sound-demo".
+        """
         if entry.builtin:
             return "builtin-" + file_name(entry.name.split(".")[0])
         return "game-" + file_name(self.game_name)
 
     # ---------- playing ----------
 
-    def play(self, name, pan=0.0, volume=1.0, loop=False, fade_in=0.0):
+    def play(
+        self,
+        name: str,
+        pan: float = 0.0,
+        volume: float = 1.0,
+        loop: bool = False,
+        fade_in: float = 0.0,
+    ) -> Handle:
         """
         Play a sound by name on its own bus and return its Handle.
 
         volume here is on top of the registered volume, so 0.5 plays it
         at half its usual loudness. pan is -1 (left) to 1 (right),
         loop=True keeps it going until stopped, fade_in is in seconds.
+
+        Args:
+            name: The sound's name.
+            pan: -1 for left, 0 for centre, 1 for right.
+            volume: Multiplies the registered volume.
+            loop: Whether to keep playing until stopped.
+            fade_in: Seconds to fade in over.
+
+        Returns:
+            The Handle for the playing sound.
+
+        Raises:
+            KeyError: If no sound has that name.
+            RuntimeError: If the game hasn't started yet.
         """
 
         entry = self.entry(name)
@@ -251,11 +363,17 @@ class SoundRegistry:
             variant=self._pick_variant(name),
         )
 
-    def _pick_variant(self, name):
+    def _pick_variant(self, name: str) -> int:
         """
         A random variant, skipping the ones heard most recently, so the
         same take never plays twice in a row and there's no fixed order
         for the ear to latch onto.
+
+        Args:
+            name: The sound's name.
+
+        Returns:
+            The variant to play, counting from 0.
         """
 
         entry = self._entries[name]

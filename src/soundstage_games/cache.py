@@ -40,7 +40,9 @@ import inspect
 import marshal
 import os
 import re
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -49,25 +51,48 @@ from . import synth as synth_module
 DEFAULT_FOLDER = Path.home() / ".soundstage" / "cache"
 
 
-def file_name(text):
-    """Turn a game's title into a safe file name, like "Sound Demo" to "sound-demo"."""
+def file_name(text: str) -> str:
+    """
+    Turn a game's title into a safe file name, like "Sound Demo" to "sound-demo".
+
+    Args:
+        text: The title.
+
+    Returns:
+        Lowercase letters and digits joined by dashes, or "game" if
+        nothing is left.
+    """
     name = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
     return name or "game"
 
 
-def _source_of(thing):
-    """The source code of a module, or None if Python can't find it."""
+def _source_of(thing: Any) -> str | None:
+    """
+    The source code of a module, or None if Python can't find it.
+
+    Args:
+        thing: A module, or anything else inspect can read.
+
+    Returns:
+        The source code as text, or None.
+    """
     try:
         return inspect.getsource(thing)
     except (OSError, TypeError):
         return None
 
 
-def recipe_fingerprint(recipe):
+def recipe_fingerprint(recipe: Callable[..., Any]) -> str | None:
     """
     A short text that changes whenever the recipe's code might have
     changed, or None if the recipe can't be fingerprinted (then it's
     just made fresh every time).
+
+    Args:
+        recipe: The recipe function.
+
+    Returns:
+        The fingerprint text, or None.
     """
 
     name = getattr(recipe, "__qualname__", None)
@@ -86,23 +111,56 @@ def recipe_fingerprint(recipe):
     return f"{name}\n{code}\n{synth_code}"
 
 
-def wave_key(fingerprint, seed, sample_rate):
-    """The barcode a wave is stored under."""
+def wave_key(fingerprint: str, seed: int, sample_rate: int) -> str:
+    """
+    The barcode a wave is stored under.
+
+    Args:
+        fingerprint: The recipe's fingerprint.
+        seed: The seed the wave is made with.
+        sample_rate: The sample rate it's made at.
+
+    Returns:
+        A short key starting with k, safe to use as a name in a .npz.
+    """
     text = f"{fingerprint}\n{seed}\n{sample_rate}"
     return "k" + hashlib.sha256(text.encode()).hexdigest()[:32]
 
 
 class SoundCache:
-    def __init__(self, folder=None):
+    """Reads and writes rendered waves in .npz files in one folder."""
+
+    def __init__(self, folder: str | Path | None = None) -> None:
+        """
+        Make a cache. Nothing is read until make_all is called.
+
+        Args:
+            folder: Where the cache files live, or None for
+                ~/.soundstage/cache.
+        """
         self.folder = Path(folder) if folder is not None else DEFAULT_FOLDER
         # How many waves the last make_all read back and made, for tests.
         self.reused = 0
         self.made = 0
 
-    def path(self, name):
+    def path(self, name: str) -> Path:
+        """
+        Where a cache file lives.
+
+        Args:
+            name: The file's name without .npz, like "builtin-ui".
+
+        Returns:
+            The full path to the file.
+        """
         return self.folder / f"{name}.npz"
 
-    def make_all(self, name, wanted, keep_others=False):
+    def make_all(
+        self,
+        name: str,
+        wanted: dict[str, Callable[[], np.ndarray]],
+        keep_others: bool = False,
+    ) -> dict[str, np.ndarray]:
         """
         Get waves from the cache file called name, making any that are
         missing and saving the file if anything changed.
@@ -110,6 +168,14 @@ class SoundCache:
         wanted maps each key to a function that makes that wave. Returns
         a dictionary of key to wave. keep_others keeps waves in the file
         that weren't asked for this time, for sounds registered late.
+
+        Args:
+            name: The cache file's name without .npz.
+            wanted: Each key mapped to a function that makes its wave.
+            keep_others: Whether to keep waves nobody asked for.
+
+        Returns:
+            Each wanted key mapped to its wave.
         """
 
         stored = self._read(name)
@@ -132,7 +198,18 @@ class SoundCache:
             self._write(name, to_save)
         return waves
 
-    def _read(self, name):
+    def _read(self, name: str) -> dict[str, np.ndarray]:
+        """
+        Read every wave in a cache file.
+
+        Args:
+            name: The cache file's name without .npz.
+
+        Returns:
+            Each key mapped to its wave, or an empty dictionary if the
+            file is missing or broken.
+        """
+
         path = self.path(name)
         if not path.exists():
             return {}
@@ -143,7 +220,16 @@ class SoundCache:
             print(f"Soundstage: ignoring an unreadable sound cache, {path} ({error})")
             return {}
 
-    def _write(self, name, waves):
+    def _write(self, name: str, waves: dict[str, np.ndarray]) -> None:
+        """
+        Save waves to a cache file, replacing it. Prints a note instead
+        of crashing if it can't.
+
+        Args:
+            name: The cache file's name without .npz.
+            waves: Each key mapped to its wave.
+        """
+
         path = self.path(name)
         temporary = path.with_name(path.name + ".tmp")
         try:

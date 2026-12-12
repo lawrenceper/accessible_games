@@ -33,6 +33,8 @@ A tiny recipe, a soft menu blip:
     blip = synth.finish(blip, volume=0.3)
 """
 
+from collections.abc import Callable, Sequence
+
 import numpy as np
 from scipy import signal
 
@@ -43,16 +45,28 @@ FADE_SECONDS = 0.004
 
 
 class Synth:
-    def __init__(self, sample_rate=DEFAULT_SAMPLE_RATE):
+    """
+    The building blocks for making sounds out of math. Every method
+    returns a NumPy wave of floats, mostly between -1 and 1.
+    """
+
+    def __init__(self, sample_rate: int = DEFAULT_SAMPLE_RATE) -> None:
+        """
+        Make a Synth.
+
+        Args:
+            sample_rate: Samples a second. It should match the Mixer's.
+        """
+
         self.sample_rate = int(sample_rate)
 
     # ---------- time and raw material ----------
 
-    def length(self, duration):
+    def length(self, duration: float) -> int:
         """How many samples last this many seconds (always at least one)."""
         return max(1, round(self.sample_rate * duration))
 
-    def time(self, duration):
+    def time(self, duration: float) -> np.ndarray:
         """
         The moment, in seconds, of every sample in a sound this long:
         0, then 1/44100, then 2/44100, and so on. Most recipes start here.
@@ -60,7 +74,7 @@ class Synth:
 
         return np.arange(self.length(duration)) / self.sample_rate
 
-    def noise(self, duration, seed):
+    def noise(self, duration: float, seed: int) -> np.ndarray:
         """
         White noise: every sample a random number between -1 and 1.
         On its own it's harsh static. Filtered, it becomes wind, rain,
@@ -70,7 +84,9 @@ class Synth:
         rng = np.random.default_rng(seed)
         return rng.uniform(-1.0, 1.0, self.length(duration))
 
-    def tone(self, freq, duration, harmonics=()):
+    def tone(
+        self, freq: float, duration: float, harmonics: Sequence[float] = ()
+    ) -> np.ndarray:
         """
         A sine wave at freq hertz, the purest possible beep.
 
@@ -90,7 +106,13 @@ class Synth:
 
     # ---------- filters ----------
 
-    def filter(self, wave, kind, cutoff, order=4):
+    def filter(
+        self,
+        wave: np.ndarray,
+        kind: str,
+        cutoff: float | tuple[float, float],
+        order: int = 4,
+    ) -> np.ndarray:
         """
         A Butterworth filter, the smoothest kind: it never adds ringing
         or a hump, it just turns frequencies past the cutoff down.
@@ -110,19 +132,33 @@ class Synth:
         )
         return signal.sosfilt(sos, wave, axis=0)
 
-    def lowpass(self, wave, cutoff, order=4):
+    def lowpass(self, wave: np.ndarray, cutoff: float, order: int = 4) -> np.ndarray:
         """Keep what's below cutoff hertz: duller, darker, thuddier."""
         return self.filter(wave, "lowpass", cutoff, order)
 
-    def highpass(self, wave, cutoff, order=4):
+    def highpass(self, wave: np.ndarray, cutoff: float, order: int = 4) -> np.ndarray:
         """Keep what's above cutoff hertz: thinner, crisper, hissier."""
         return self.filter(wave, "highpass", cutoff, order)
 
-    def bandpass(self, wave, low, high, order=4):
+    def bandpass(
+        self, wave: np.ndarray, low: float, high: float, order: int = 4
+    ) -> np.ndarray:
         """Keep only what's between low and high hertz, like a tube."""
         return self.filter(wave, "bandpass", (low, high), order)
 
-    def _safe_cutoff(self, cutoff):
+    def _safe_cutoff(
+        self, cutoff: float | tuple[float, float]
+    ) -> float | tuple[float, ...]:
+        """
+        Keep a cutoff under half the sample rate.
+
+        Args:
+            cutoff: One cutoff in hertz, or a (low, high) pair.
+
+        Returns:
+            The same cutoff or pair, with anything too high nudged down.
+        """
+
         # A cutoff at or past half the sample rate (the highest pitch a
         # sample rate can hold) makes SciPy refuse, which would happen
         # if a recipe written for 44,100 ran at 22,050. Nudge it just
@@ -134,7 +170,9 @@ class Synth:
 
     # ---------- envelopes ----------
 
-    def envelope(self, duration, decay, attack=0.002):
+    def envelope(
+        self, duration: float, decay: float, attack: float = 0.002
+    ) -> np.ndarray:
         """
         A quick fade in (the attack, in seconds), then a fade out that
         keeps halving, like a plucked string or a knock.
@@ -148,7 +186,7 @@ class Synth:
         rise = np.clip(t / attack, 0.0, 1.0) if attack > 0 else 1.0
         return rise * np.exp(-decay * t)
 
-    def swell(self, duration):
+    def swell(self, duration: float) -> np.ndarray:
         """
         Rises from silence to full and falls back to silence, smoothly,
         like a breath or a gust of wind.
@@ -161,7 +199,9 @@ class Synth:
 
     # ---------- pitch movement ----------
 
-    def sweep(self, start_hz, end_hz, duration, curve=1.0):
+    def sweep(
+        self, start_hz: float, end_hz: float, duration: float, curve: float = 1.0
+    ) -> np.ndarray:
         """
         A sine that glides from start_hz to end_hz: up for a "boing" or
         a rising whistle, down for a falling one.
@@ -177,7 +217,9 @@ class Synth:
         # pitch moves, with no jumps or clicks.
         return np.sin(2.0 * np.pi * np.cumsum(freqs) / self.sample_rate)
 
-    def bell(self, freq, duration, decay, brightness=0.35):
+    def bell(
+        self, freq: float, duration: float, decay: float, brightness: float = 0.35
+    ) -> np.ndarray:
         """
         A soft bell or chime: a sine plus a quieter overtone 2.76 times
         higher that dies away faster. That slightly-off overtone is what
@@ -193,16 +235,18 @@ class Synth:
 
     # ---------- stereo ----------
 
-    def stereo(self, left, right):
+    def stereo(self, left: np.ndarray, right: np.ndarray) -> np.ndarray:
         """Two mono waves side by side as one stereo wave."""
         n = min(len(left), len(right))
         return np.column_stack((left[:n], right[:n]))
 
-    def centre(self, wave):
+    def centre(self, wave: np.ndarray) -> np.ndarray:
         """A mono wave as stereo, the same in both ears: dead centre."""
         return self.stereo(wave, wave) if wave.ndim == 1 else wave
 
-    def spread(self, make, seed, width=1.0):
+    def spread(
+        self, make: Callable[[int], np.ndarray], seed: int, width: float = 1.0
+    ) -> np.ndarray:
         """
         A wide stereo sound from a noisy recipe. make is a function that
         takes a seed and returns a mono wave. Each ear gets its own
@@ -219,7 +263,7 @@ class Synth:
 
     # ---------- arranging ----------
 
-    def place(self, wave, offset, total):
+    def place(self, wave: np.ndarray, offset: float, total: float) -> np.ndarray:
         """
         Put a wave at offset seconds inside silence total seconds long.
         Add several placed waves together to build a little sequence,
@@ -234,7 +278,9 @@ class Synth:
             out[start:end] += wave[: end - start]
         return out
 
-    def loop(self, make, length, overlap=0.4):
+    def loop(
+        self, make: Callable[[float], np.ndarray], length: float, overlap: float = 0.4
+    ) -> np.ndarray:
         """
         A sound that loops forever without a click at the seam. make is
         a function that takes a duration and returns a wave. It's asked
@@ -252,7 +298,14 @@ class Synth:
         out[:k] = out[:k] * ramp + wave[n : n + k] * (1.0 - ramp)
         return out
 
-    def reverb(self, wave, seed, size=0.16, decay=30.0, mix=0.16):
+    def reverb(
+        self,
+        wave: np.ndarray,
+        seed: int,
+        size: float = 0.16,
+        decay: float = 30.0,
+        mix: float = 0.16,
+    ) -> np.ndarray:
         """
         A simple room: the sound plus a fading tail of reflections.
 
@@ -281,7 +334,7 @@ class Synth:
 
     # ---------- finishing ----------
 
-    def finish(self, wave, volume=0.5):
+    def finish(self, wave: np.ndarray, volume: float = 0.5) -> np.ndarray:
         """
         Get a wave ready to play. It's scaled so its loudest moment hits
         volume exactly (1.0 is as loud as possible, 0.3 is a gentle

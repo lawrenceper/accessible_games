@@ -20,7 +20,7 @@ Run it:
     uv run python examples/stack_demo.py
 """
 
-from soundstage_games import App, Screen
+from soundstage_games import App, KeyEvent, Screen
 
 ROOMS = [
     ("Kitchen", "Something is bubbling on the stove."),
@@ -30,14 +30,36 @@ ROOMS = [
 
 
 class RoomScreen(Screen):
-    def __init__(self, name, description):
+    """One room. Enter describes it again, and Escape goes back."""
+
+    def __init__(self, name: str, description: str) -> None:
+        """
+        Make a room screen.
+
+        Args:
+            name: The room's name, used as the title.
+            description: What the room sounds like.
+        """
+
         super().__init__(name)
         self.description = description
 
-    def announce(self):
+    def announce(self) -> None:
+        """Say the room's name and description."""
         self.speak(f"{self.title}. {self.description}")
 
-    def handle_key(self, event):
+    def handle_key(self, event: KeyEvent) -> bool:
+        """
+        Describe the room again on Enter. Other keys go to Screen, so
+        Escape goes back.
+
+        Args:
+            event: The key pressed.
+
+        Returns:
+            True if the key was used.
+        """
+
         if event.key == "enter":
             self.announce()
             return True
@@ -45,18 +67,39 @@ class RoomScreen(Screen):
 
 
 class MainScreen(Screen):
-    def __init__(self):
+    """The list of rooms. Up and Down pick one, and Enter goes in."""
+
+    def __init__(self) -> None:
+        """Start on the first room."""
         super().__init__("Soundstage demo")
         self.index = 0
 
-    def current_room(self):
+    def current_room(self) -> str:
+        """
+        Describe the room the player is on.
+
+        Returns:
+            Its name and position, like "Kitchen, 1 of 3".
+        """
+
         name, _ = ROOMS[self.index]
         return f"{name}, {self.index + 1} of {len(ROOMS)}"
 
-    def announce(self):
+    def announce(self) -> None:
+        """Say the title and the room the player is on."""
         self.speak(f"{self.title}. {self.current_room()}")
 
-    def handle_key(self, event):
+    def handle_key(self, event: KeyEvent) -> bool:
+        """
+        Move between rooms, go in, get help, quit, or name a letter key.
+
+        Args:
+            event: The key pressed.
+
+        Returns:
+            True if the key was used.
+        """
+
         if event.key in ("up", "down"):
             step = -1 if event.key == "up" else 1
             self.index = (self.index + step) % len(ROOMS)
@@ -77,7 +120,8 @@ class MainScreen(Screen):
         return True
 
 
-def main():
+def main() -> None:
+    """Make the App and start on the main screen."""
     app = App(
         "Soundstage Demo",
         artist="Lawrence",

@@ -17,6 +17,18 @@ did nothing.
 """
 
 # The note every blip is built around, and a few musical steps from it.
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+from .synth import Synth
+
+if TYPE_CHECKING:
+    from .sounds import SoundRegistry
+
 # 660 hertz is close to the note E, a bit over an octave above middle
 # C. A fifth is 3/2 times higher and an octave 2 times.
 BASE = 660.0
@@ -35,12 +47,22 @@ LOUDNESS = 1.7
 # ---------- building blocks ----------
 
 
-def finish(synth, wave, level):
-    """synth.finish, with the level raised by LOUDNESS."""
+def finish(synth: Synth, wave: np.ndarray, level: float) -> np.ndarray:
+    """
+    synth.finish, with the level raised by LOUDNESS.
+
+    Args:
+        synth: The Synth.
+        wave: The wave to finish.
+        level: How loud it is next to the other ui sounds.
+
+    Returns:
+        The finished wave.
+    """
     return synth.finish(wave, level * LOUDNESS)
 
 
-def blip(synth, freq, duration, decay):
+def blip(synth: Synth, freq: float, duration: float, decay: float) -> np.ndarray:
     """
     One soft tick: a sine at freq plus a quiet octave on top for a
     little sparkle, with a fast attack and a quick fade. Bigger decay
@@ -51,7 +73,13 @@ def blip(synth, freq, duration, decay):
     return tone * synth.envelope(duration, decay, attack=0.001)
 
 
-def notes(synth, freqs, gap, length=0.1, decay=28):
+def notes(
+    synth: Synth,
+    freqs: Sequence[float],
+    gap: float,
+    length: float = 0.1,
+    decay: float = 28,
+) -> np.ndarray:
     """Blips one after another, gap seconds apart, each a little quieter."""
     total = gap * (len(freqs) - 1) + length
     wave = synth.place(blip(synth, freqs[0], length, decay), 0, total)
@@ -61,7 +89,13 @@ def notes(synth, freqs, gap, length=0.1, decay=28):
     return wave
 
 
-def click(synth, seed, length=0.02, low=2000, high=7000):
+def click(
+    synth: Synth,
+    seed: int,
+    length: float = 0.02,
+    low: float = 2000,
+    high: float = 7000,
+) -> np.ndarray:
     """
     A tiny tick of filtered noise, like a key or a switch. It starts
     after 5 milliseconds of silence, because synth.finish() fades the first
@@ -75,7 +109,7 @@ def click(synth, seed, length=0.02, low=2000, high=7000):
     return synth.place(wave, lead_in, length + lead_in)
 
 
-def glide(synth, start_hz, end_hz, duration):
+def glide(synth: Synth, start_hz: float, end_hz: float, duration: float) -> np.ndarray:
     """A smooth pitch glide that swells in and out."""
     return synth.sweep(start_hz, end_hz, duration) * synth.swell(duration)
 
@@ -83,7 +117,7 @@ def glide(synth, start_hz, end_hz, duration):
 # ---------- the app ----------
 
 
-def ready(synth, seed):
+def ready(synth: Synth, seed: int) -> np.ndarray:
     """
     A soft rising two-note chime: a bell at 660 hertz, then one a fifth
     higher 70 milliseconds later, so players know the game has loaded.
@@ -99,12 +133,12 @@ def ready(synth, seed):
 # ---------- menus ----------
 
 
-def menu_move(synth, seed):
+def menu_move(synth: Synth, seed: int) -> np.ndarray:
     """Arrowing through a menu: one short, soft tick at 800 hertz."""
     return finish(synth, blip(synth, 800, 0.06, 55), 0.3)
 
 
-def menu_wrap(synth, seed):
+def menu_wrap(synth: Synth, seed: int) -> np.ndarray:
     """
     Wrapping from the bottom of a menu back to the top, or the other
     way: a lower tick with a second one right behind, like a double-click.
@@ -116,17 +150,17 @@ def menu_wrap(synth, seed):
     return finish(synth, wave, 0.3)
 
 
-def menu_select(synth, seed):
+def menu_select(synth: Synth, seed: int) -> np.ndarray:
     """Choosing an item: two quick notes a fifth apart, rising, a confident yes."""
     return finish(synth, notes(synth, [BASE, FIFTH], 0.06, 0.12, 25), 0.4)
 
 
-def menu_back(synth, seed):
+def menu_back(synth: Synth, seed: int) -> np.ndarray:
     """Leaving a menu: the select notes the other way round, falling, a polite no."""
     return finish(synth, notes(synth, [FIFTH, BASE], 0.06, 0.12, 25), 0.4)
 
 
-def menu_open(synth, seed):
+def menu_open(synth: Synth, seed: int) -> np.ndarray:
     """
     Opening a submenu: three quick notes climbing up to the octave, like
     select with an extra step, for going one level deeper.
@@ -138,7 +172,7 @@ def menu_open(synth, seed):
 # ---------- dialogs ----------
 
 
-def dialog_open(synth, seed):
+def dialog_open(synth: Synth, seed: int) -> np.ndarray:
     """
     A dialog appearing: a soft upward glide with a small bell landing on
     top, like something rising up in front of you.
@@ -151,7 +185,7 @@ def dialog_open(synth, seed):
     return finish(synth, wave, 0.35)
 
 
-def dialog_close(synth, seed):
+def dialog_close(synth: Synth, seed: int) -> np.ndarray:
     """A dialog going away: the opening glide in reverse, settling downward."""
     total = 0.22
     fall = glide(synth, 880, 440, 0.12) * 0.5
@@ -163,7 +197,7 @@ def dialog_close(synth, seed):
 # ---------- controls ----------
 
 
-def focus_move(synth, seed):
+def focus_move(synth: Synth, seed: int) -> np.ndarray:
     """
     Tabbing to the next or previous control in a dialog or the Console:
     a tiny, crisp tick with a faint high ping, lighter than a typing click.
@@ -175,7 +209,7 @@ def focus_move(synth, seed):
     return finish(synth, wave, 0.22)
 
 
-def button_press(synth, seed):
+def button_press(synth: Synth, seed: int) -> np.ndarray:
     """
     Pressing a button: a crisp click with a small low thump under it,
     like pushing a real button until it bottoms out.
@@ -187,7 +221,7 @@ def button_press(synth, seed):
     return finish(synth, wave, 0.35)
 
 
-def checkbox_checked(synth, seed):
+def checkbox_checked(synth: Synth, seed: int) -> np.ndarray:
     """Checking a box: a click, then a bright little tick a fifth higher, rising."""
     total = 0.12
     wave = synth.place(click(synth, seed), 0, total) * 0.7
@@ -197,7 +231,7 @@ def checkbox_checked(synth, seed):
     return finish(synth, wave, 0.3)
 
 
-def checkbox_unchecked(synth, seed):
+def checkbox_unchecked(synth: Synth, seed: int) -> np.ndarray:
     """Unchecking a box: the same click, then the tick falling instead."""
     total = 0.12
     wave = synth.place(click(synth, seed), 0, total) * 0.7
@@ -207,12 +241,12 @@ def checkbox_unchecked(synth, seed):
     return finish(synth, wave, 0.3)
 
 
-def slider_tick(synth, seed):
+def slider_tick(synth: Synth, seed: int) -> np.ndarray:
     """Moving a slider one step: the tiniest, highest tick in the set."""
     return finish(synth, blip(synth, 1500, 0.03, 90), 0.25)
 
 
-def combo_change(synth, seed):
+def combo_change(synth: Synth, seed: int) -> np.ndarray:
     """
     Changing a combo box's choice: a quick airy flick, like flipping a
     card over to the next one.
@@ -227,7 +261,7 @@ def combo_change(synth, seed):
 # ---------- typing ----------
 
 
-def text_type(synth, seed):
+def text_type(synth: Synth, seed: int) -> np.ndarray:
     """
     Typing a character: a tiny typewriter-style click. It comes in
     variants, so fast typing never sounds like a copy machine.
@@ -236,7 +270,7 @@ def text_type(synth, seed):
     return finish(synth, click(synth, seed, 0.018, 2500, 8000), 0.25)
 
 
-def text_space(synth, seed):
+def text_space(synth: Synth, seed: int) -> np.ndarray:
     """
     Typing a space: the typing click, a little lower and a touch longer,
     the way a real space bar sounds deeper than the letter keys.
@@ -245,7 +279,7 @@ def text_space(synth, seed):
     return finish(synth, click(synth, seed, 0.026, 1500, 5500), 0.25)
 
 
-def text_password(synth, seed):
+def text_password(synth: Synth, seed: int) -> np.ndarray:
     """
     Typing a character into a password field: a soft pitched tap, like a
     keypad button, so it's clearly not regular typing. Password fields
@@ -258,7 +292,7 @@ def text_password(synth, seed):
     return finish(synth, wave, 0.25)
 
 
-def text_backspace(synth, seed):
+def text_backspace(synth: Synth, seed: int) -> np.ndarray:
     """Deleting a character: a softer, duller, lower click than typing."""
     wave = click(synth, seed, 0.025, 600, 2500)
     # The low blip starts with the click, after its 5 millisecond lead-in.
@@ -266,7 +300,7 @@ def text_backspace(synth, seed):
     return finish(synth, wave, 0.22)
 
 
-def console_submit(synth, seed):
+def console_submit(synth: Synth, seed: int) -> np.ndarray:
     """
     Pressing Enter in the Console: a firm click and a small bell, like
     the ding at the end of a typewriter line.
@@ -282,7 +316,7 @@ def console_submit(synth, seed):
 # ---------- problems ----------
 
 
-def edge_bonk(synth, seed):
+def edge_bonk(synth: Synth, seed: int) -> np.ndarray:
     """
     Trying to go past the edge, where there's nothing further: a dull,
     short bonk, like knocking on a wooden door. From the running game.
@@ -292,7 +326,7 @@ def edge_bonk(synth, seed):
     return finish(synth, tone * synth.envelope(0.12, 40), 0.4)
 
 
-def error(synth, seed):
+def error(synth: Synth, seed: int) -> np.ndarray:
     """
     Something went wrong: two low, slightly buzzy notes on the same
     pitch, like a gentle "uh-uh". Clear, but never harsh.
@@ -305,7 +339,7 @@ def error(synth, seed):
     return finish(synth, wave, 0.4)
 
 
-def nothing(synth, seed):
+def nothing(synth: Synth, seed: int) -> np.ndarray:
     """
     A key that does nothing here: a soft, rounded "bloop" in the middle
     of the range that sinks a little, like a quiet "hmm?". It's kept well
@@ -320,10 +354,32 @@ def nothing(synth, seed):
 # ---------- registering them ----------
 
 
-def register_ui_sounds(sounds):
-    """Register every built-in interface sound on the ui bus."""
+def register_ui_sounds(sounds: SoundRegistry) -> None:
+    """
+    Register every built-in interface sound on the ui bus.
 
-    def add(name, recipe, caption, description, variants=1):
+    Args:
+        sounds: The game's sound registry.
+    """
+
+    def add(
+        name: str,
+        recipe: Callable[[Synth, int], np.ndarray],
+        caption: str,
+        description: str,
+        variants: int = 1,
+    ) -> None:
+        """
+        Register one ui sound as a built-in.
+
+        Args:
+            name: The sound's name.
+            recipe: The recipe that makes it.
+            caption: A short phrase for the caption view.
+            description: A sentence for the sound tutorial.
+            variants: How many takes to make.
+        """
+
         sounds.register(
             name,
             recipe,
