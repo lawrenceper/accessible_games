@@ -53,14 +53,14 @@ def main(app, chosen):
 
 def test_items_are_menu_items_with_positions(main):
     assert all(isinstance(item, MenuItem) for item in main.items)
-    assert main.items[0].spoken_description == "Start game. Menu item. 1 of 3"
+    assert main.items[0].spoken_description == "Start game. Menu item. One of three"
 
 
 def test_a_submenu_item_says_submenu(main):
     item = main.items[1]
     assert isinstance(item, Submenu)
     assert item.menu.title == "Options"
-    assert item.spoken_description == "Options. Submenu. 2 of 3"
+    assert item.spoken_description == "Options. Submenu. Two of three"
 
 
 def test_a_menu_is_an_accessible_menu(main):
@@ -72,7 +72,7 @@ def test_a_menu_is_an_accessible_menu(main):
 
 
 def test_opening_says_the_title_menu_and_the_first_item(app, main):
-    assert app.speaker.history[-1] == "Main menu. Start game. Menu item. 1 of 3"
+    assert app.speaker.history[-1] == "Main menu. Start game. Menu item. One of three"
 
 
 def test_an_empty_menu_says_so(app):
@@ -87,9 +87,9 @@ def test_an_empty_menu_says_so(app):
 
 def test_down_and_up_move_and_speak_with_position(app, main):
     app.press("down")
-    assert app.speaker.last == "Options. Submenu. 2 of 3"
+    assert app.speaker.last == "Options. Submenu. Two of three"
     app.press("up")
-    assert app.speaker.last == "Start game. Menu item. 1 of 3"
+    assert app.speaker.last == "Start game. Menu item. One of three"
     assert sounds(app) == ["ui.menu.move", "ui.menu.move"]
 
 
@@ -97,13 +97,13 @@ def test_down_on_the_last_item_wraps_to_the_first(app, main):
     app.press("end")
     app.mixer.history.clear()
     app.press("down")
-    assert app.speaker.last == "Start game. Menu item. 1 of 3"
+    assert app.speaker.last == "Start game. Menu item. One of three"
     assert sounds(app) == ["ui.menu.wrap"]
 
 
 def test_up_on_the_first_item_wraps_to_the_last(app, main):
     app.press("up")
-    assert app.speaker.last == "Quit. Menu item. 3 of 3"
+    assert app.speaker.last == "Quit. Menu item. Three of three"
     assert sounds(app) == ["ui.menu.wrap"]
 
 
@@ -112,7 +112,7 @@ def test_home_and_end_jump_to_the_ends(app, main):
     assert main.index == 2
     app.press("home")
     assert main.index == 0
-    assert app.speaker.last == "Start game. Menu item. 1 of 3"
+    assert app.speaker.last == "Start game. Menu item. One of three"
 
 
 def test_primary_left_and_right_jump_to_the_ends(app, main):
@@ -125,7 +125,7 @@ def test_primary_left_and_right_jump_to_the_ends(app, main):
 
 def test_a_letter_jumps_to_the_next_matching_item(app, main):
     app.press("q")
-    assert app.speaker.last == "Quit. Menu item. 3 of 3"
+    assert app.speaker.last == "Quit. Menu item. Three of three"
     assert sounds(app) == ["ui.menu.move"]
 
 
@@ -196,7 +196,7 @@ def test_enter_or_right_opens_a_submenu(app, main, key):
     app.mixer.history.clear()
     app.press(key)
     assert app.top.title == "Options"
-    assert app.speaker.last == "Options menu. Volume. Menu item. 1 of 2"
+    assert app.speaker.last == "Options menu. Volume. Menu item. One of two"
     assert sounds(app) == ["ui.menu.open"]
 
 
@@ -206,7 +206,7 @@ def test_escape_closes_a_submenu_saying_menu_closed(app, main):
     app.mixer.history.clear()
     app.press("escape")
     assert app.top is main
-    assert app.speaker.last == "Menu closed. Options. Submenu. 2 of 3"
+    assert app.speaker.last == "Menu closed. Options. Submenu. Two of three"
     assert sounds(app) == ["ui.menu.back"]
 
 
@@ -216,7 +216,7 @@ def test_left_closes_a_submenu_without_saying_menu_closed(app, main):
     app.mixer.history.clear()
     app.press("left")
     assert app.top is main
-    assert app.speaker.last == "Options. Submenu. 2 of 3"
+    assert app.speaker.last == "Options. Submenu. Two of three"
     assert sounds(app) == ["ui.menu.back"]
 
 
@@ -253,7 +253,7 @@ def test_coming_back_from_a_game_screen_says_the_item(app, main):
     app.press("enter")
     assert app.speaker.last == "Game"
     app.press("escape")
-    assert app.speaker.last == "Start game. Menu item. 1 of 3"
+    assert app.speaker.last == "Start game. Menu item. One of three"
 
 
 # ---------- hints ----------
@@ -271,7 +271,7 @@ def hinted(app):
 
 def test_a_hint_comes_after_its_wait_and_queues(app, hinted):
     app.step(0.5)
-    assert app.speaker.last == "Hints menu. First. Menu item. 1 of 3"
+    assert app.speaker.last == "Hints menu. First. Menu item. One of three"
     app.step(0.4)
     assert app.speaker.last == "Press Enter to start"
 
@@ -335,7 +335,7 @@ def long_menu(app):
 
 def test_holding_down_moves_with_sounds_but_no_speech(app, long_menu):
     app.hold("down")
-    assert app.speaker.last == "Item 2. Menu item. 2 of 5"
+    assert app.speaker.last == "Item 2. Menu item. Two of five"
     spoken = len(app.speaker.history)
     app.step(1.0)
     app.step(0.25)
@@ -359,7 +359,7 @@ def test_letting_go_speaks_the_item_landed_on(app, long_menu):
     app.step(1.0)
     app.step(0.25)
     app.release("down")
-    assert app.speaker.last == "Item 4. Menu item. 4 of 5"
+    assert app.speaker.last == "Item 4. Menu item. Four of five"
 
 
 def test_letting_go_without_repeats_says_nothing_extra(app, long_menu):
@@ -392,7 +392,7 @@ def test_holding_a_letter_cycles_quietly(app):
     assert menu.focused.name == "Apple"
     assert len(app.speaker.history) == spoken
     app.release("a")
-    assert app.speaker.last == "Apple. Menu item. 1 of 3"
+    assert app.speaker.last == "Apple. Menu item. One of three"
 
 
 def test_holding_enter_only_activates_once(app, main, chosen):

@@ -11,6 +11,7 @@ and an object's place among its parent's children is its position, like "3 of 7"
 
 """
 
+from .number import Number
 from .screens import Screen, joined
 from .typed import Typed
 
@@ -88,12 +89,12 @@ class AccessibleObject:
 
     @property
     def descriptive_position(self):
-        """This object's place among its parent's children, like "3 of 7", or an
-        empty string when it has no parent."""
+        """This object's place among its parent's children in words, like
+        "three of seven", or an empty string when it has no parent."""
         if self.parent is None:
             return ""
         siblings = self.parent._children
-        return f"{siblings.index(self) + 1} of {len(siblings)}"
+        return f"{Number(siblings.index(self) + 1)} of {Number(len(siblings))}"
 
     # ---------- speaking ----------
 

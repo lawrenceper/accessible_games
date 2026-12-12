@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from soundstage_games import App, Synth
+from soundstage_games import App, Number, Synth
 from soundstage_games.ui_sounds import register_ui_sounds
 
 # Every interface sound the design doc lists, by its registered name.
@@ -129,10 +129,10 @@ def test_ui_sounds_demo_walks_the_list(app):
 
     app.start()
     app.push(UISoundsScreen())
-    count = len(EXPECTED)
+    count = Number(len(EXPECTED))
     assert f"{count} sounds" in app.speaker.history[-1]
     app.press("down")
-    assert app.speaker.last.startswith(f"Menu move, ui.menu.move, 2 of {count}")
+    assert app.speaker.last.startswith(f"Menu move, ui.menu.move, two of {count}")
     app.press("enter")
     assert app.mixer.last == "ui.menu.move"
     app.press("d")

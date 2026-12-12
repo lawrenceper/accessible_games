@@ -27,7 +27,7 @@ def test_description_keeps_capitals_after_the_first_letter():
 
 def test_description_includes_the_position_in_the_parent():
     menu = menu_with("Start Game", "Options", "Quit")
-    assert menu.children[1].spoken_description == "Options. Menu item. 2 of 3"
+    assert menu.children[1].spoken_description == "Options. Menu item. Two of three"
 
 
 def test_traits_must_be_strings():
@@ -60,14 +60,14 @@ def test_add_child_sets_the_parent_and_returns_the_child():
 def test_positions_count_from_one():
     menu = menu_with("Start Game", "Options", "Quit")
     positions = [child.descriptive_position for child in menu.children]
-    assert positions == ["1 of 3", "2 of 3", "3 of 3"]
+    assert positions == ["one of three", "two of three", "three of three"]
 
 
 def test_positions_update_when_children_change():
     menu = menu_with("Start Game", "Options", "Quit")
     _start, options, quit_item = menu.children
     menu.remove_child(options)
-    assert quit_item.descriptive_position == "2 of 2"
+    assert quit_item.descriptive_position == "two of two"
     assert options.parent is None
     assert options.descriptive_position == ""
 
@@ -85,7 +85,7 @@ def test_adding_a_child_moves_it_from_its_old_parent():
     second.add_child(quit_item)
     assert quit_item.parent is second
     assert [child.name for child in first.children] == ["Start Game"]
-    assert quit_item.descriptive_position == "1 of 1"
+    assert quit_item.descriptive_position == "one of one"
 
 
 def test_only_accessible_objects_can_be_children():

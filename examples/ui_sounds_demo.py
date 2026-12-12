@@ -19,7 +19,7 @@ Run it:
     uv run python examples/ui_sounds_demo.py
 """
 
-from soundstage_games import App, Screen
+from soundstage_games import App, Number, Screen
 
 HELP = (
     "Up and down move through the sounds. Enter or space plays one. "
@@ -40,7 +40,10 @@ class UISoundsScreen(Screen):
 
     def announce(self):
         super().announce()
-        self.speak(f"{len(self.entries)} sounds. Down arrow to start.", interrupt=False)
+        self.speak(
+            f"{Number(len(self.entries))} sounds. Down arrow to start.",
+            interrupt=False,
+        )
 
     def handle_key(self, event):
         last = len(self.entries) - 1
@@ -70,7 +73,8 @@ class UISoundsScreen(Screen):
     def say_current(self):
         entry = self.current
         self.speak(
-            f"{entry.caption}, {entry.name}, {self.position + 1} of {len(self.entries)}"
+            f"{entry.caption}, {entry.name}, "
+            f"{Number(self.position + 1)} of {Number(len(self.entries))}"
         )
 
 

@@ -21,7 +21,7 @@ Run it:
     uv run python examples/sound_demo.py
 """
 
-from soundstage_games import App, Screen
+from soundstage_games import App, Number, Screen
 
 HELP = (
     "1 to 4 play menu blips. 5 is a bell, 6 a falling whistle, "
@@ -132,12 +132,13 @@ class SoundScreen(Screen):
             step = -0.25 if event.key == "left" else 0.25
             self.wind_pan = max(-1.0, min(1.0, self.wind_pan + step))
             self.wind.pan = self.wind_pan
-            self.speak(f"pan {self.wind_pan:+.2f}")
+            self.speak(f"pan {Number(self.wind_pan)}")
         elif event.key in ("up", "down"):
             step = 0.1 if event.key == "up" else -0.1
             volume = round(mixer.bus_volume("ambience") + step, 1)
             mixer.set_bus_volume("ambience", max(0.0, min(1.0, volume)))
-            self.speak(f"ambience {round(mixer.bus_volume('ambience') * 100)} percent")
+            percent = Number(round(mixer.bus_volume("ambience") * 100))
+            self.speak(f"ambience {percent} percent")
         elif event.key == "f1":
             self.speak(HELP)
         else:

@@ -18,6 +18,7 @@ from .accessible_object import AccessibleObject, Menu, MenuItem, Submenu
 from .app import App, Timer
 from .keys import KeyEvent
 from .mixer import Handle, Mixer
+from .number import Number
 from .screens import Screen
 from .sounds import SoundRegistry
 from .synth import Synth
@@ -30,6 +31,7 @@ __all__ = [
     "Menu",
     "MenuItem",
     "Mixer",
+    "Number",
     "Screen",
     "SoundRegistry",
     "Submenu",
