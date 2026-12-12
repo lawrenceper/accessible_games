@@ -6,8 +6,11 @@ same way: Number(3) speaks as "three", Number(2.5) as "two point five", and
 Number(-1234) as "negative one thousand, two hundred thirty-four".
 
 Use str(Number(x)) or an f-string like f"{Number(x)} percent" whenever the
-framework or a game speaks a number. Values are rounded to two decimal places,
-and Numbers can be added, subtracted, multiplied, divided and compared.
+framework or a game speaks a number. A Number keeps its exact value for math
+and comparisons, and only rounds when it's spoken, to two decimal places by
+default: Number(3.14159) speaks as "three point one four", and
+Number(3.14159, places=4) as "three point one four one six". Numbers can be
+added, subtracted, multiplied, divided and compared.
 
 ChatGPT wrote the first version of this class, and Claude added rounding and
 the math operators.
@@ -17,10 +20,13 @@ from decimal import ROUND_HALF_UP, Context, Decimal, InvalidOperation
 from functools import total_ordering
 
 # A private decimal "workspace" with enough precision for numbers just under
-# one decillion plus two decimal places, and school-style rounding (.5 goes up).
+# one decillion plus plenty of decimal places, and school-style rounding
+# (.5 goes up).
 _CTX = Context(prec=60, rounding=ROUND_HALF_UP)
-_CENTS = Decimal("0.01")
 _LIMIT = Decimal(10) ** 33
+
+# The most decimal places a Number will speak. More than this rambles.
+MAX_PLACES = 10
 
 
 @total_ordering
@@ -75,14 +81,21 @@ class Number:
         "nonillion",
     )
 
-    def __init__(self, value):
+    def __init__(self, value, places=2):
+        """value is the exact number. places is how many decimal places to
+        speak, from 0 (whole numbers only) to MAX_PLACES."""
+        if isinstance(places, bool) or not isinstance(places, int):
+            raise TypeError("places must be a whole number, like 2.")
+        if not 0 <= places <= MAX_PLACES:
+            raise ValueError(f"places must be from 0 to {MAX_PLACES}.")
         self.value = self._to_decimal(value)
+        self.places = places
 
     # ---------- conversion helpers ----------
 
     @staticmethod
     def _to_decimal(value):
-        """Turn an int, float, str, Decimal, or Number into a rounded Decimal."""
+        """Turn an int, float, str, Decimal, or Number into an exact Decimal."""
         if isinstance(value, Number):
             return value.value
 
@@ -104,8 +117,6 @@ class Number:
         if not result.is_finite():
             raise ValueError("Number can't be infinity or NaN.")
 
-        result = _CTX.quantize(result, _CENTS)
-
         if result.copy_abs() >= _LIMIT:
             raise ValueError("Number must be smaller than one decillion.")
 
@@ -126,7 +137,7 @@ class Number:
         other = self._other(other)
         if other is NotImplemented:
             return NotImplemented
-        return Number(_CTX.add(self.value, other))
+        return Number(_CTX.add(self.value, other), self.places)
 
     def __radd__(self, other):
         return self.__add__(other)
@@ -135,19 +146,19 @@ class Number:
         other = self._other(other)
         if other is NotImplemented:
             return NotImplemented
-        return Number(_CTX.subtract(self.value, other))
+        return Number(_CTX.subtract(self.value, other), self.places)
 
     def __rsub__(self, other):
         other = self._other(other)
         if other is NotImplemented:
             return NotImplemented
-        return Number(_CTX.subtract(other, self.value))
+        return Number(_CTX.subtract(other, self.value), self.places)
 
     def __mul__(self, other):
         other = self._other(other)
         if other is NotImplemented:
             return NotImplemented
-        return Number(_CTX.multiply(self.value, other))
+        return Number(_CTX.multiply(self.value, other), self.places)
 
     def __rmul__(self, other):
         return self.__mul__(other)
@@ -158,7 +169,7 @@ class Number:
             return NotImplemented
         if other == 0:
             raise ZeroDivisionError("Can't divide by zero.")
-        return Number(_CTX.divide(self.value, other))
+        return Number(_CTX.divide(self.value, other), self.places)
 
     def __rtruediv__(self, other):
         other = self._other(other)
@@ -166,13 +177,13 @@ class Number:
             return NotImplemented
         if self.value == 0:
             raise ZeroDivisionError("Can't divide by zero.")
-        return Number(_CTX.divide(other, self.value))
+        return Number(_CTX.divide(other, self.value), self.places)
 
     def __neg__(self):
-        return Number(self.value.copy_negate())
+        return Number(self.value.copy_negate(), self.places)
 
     def __abs__(self):
-        return Number(self.value.copy_abs())
+        return Number(self.value.copy_abs(), self.places)
 
     # ---------- comparisons ----------
 
@@ -203,7 +214,7 @@ class Number:
         return self.value != 0
 
     def __repr__(self):
-        return f"Number('{self.value.normalize():f}')"
+        return f"Number('{self.value.normalize():f}', places={self.places})"
 
     # ---------- words ----------
 
@@ -251,21 +262,26 @@ class Number:
 
         return ", ".join(group for group in reversed(groups) if group)
 
+    def rounded(self):
+        """The value rounded to this Number's places, as a Decimal."""
+        return _CTX.quantize(self.value, Decimal(1).scaleb(-self.places))
+
     def __str__(self):
-        if self.value == 0:
+        # Rounding happens only here, on a copy, so the exact value never changes.
+        value = self.rounded()
+        if value == 0:
+            # Also catches tiny negatives like -0.001, so nobody hears
+            # "negative zero".
             return "zero"
 
-        magnitude = self.value.copy_abs()
-        whole = int(magnitude)
-        cents = int(_CTX.multiply(_CTX.subtract(magnitude, whole), 100))
+        whole_digits, _, decimal_digits = f"{value.copy_abs():f}".partition(".")
+        result = self._whole_to_words(int(whole_digits))
 
-        result = self._whole_to_words(whole)
+        decimal_digits = decimal_digits.rstrip("0")
+        if decimal_digits:
+            result += " point " + " ".join(self.ONES[int(d)] for d in decimal_digits)
 
-        if cents:
-            digits = f"{cents:02d}".rstrip("0")
-            result += " point " + " ".join(self.ONES[int(d)] for d in digits)
-
-        if self.value < 0:
+        if value < 0:
             result = "negative " + result
 
         return result
