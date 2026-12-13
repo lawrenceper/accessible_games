@@ -246,6 +246,8 @@ The Accessible Running Game already has a working version of this, built with Cl
 
 Mono assist (from the running game): a framework-wide setting for players with one ear, hearing loss, or no good headphones. It folds audio to mono and adds short spoken or tonal left and right callouts for important positional sounds, so no game ever depends on stereo alone to be playable.
 
+The full design for mono assist, including the mono mixdown, spoken direction callouts, the front sonar, the into-view chimes, priorities and timing, lives in [mono_assist.md](mono_assist.md).
+
 Captions (new in 0.6): every sound the mixer knows can have an optional caption, a short phrase describing it. When the sound plays and sound captions are on, the caption view shows it. Looping sounds show their caption once when they start, not on every loop. Footsteps work the same way: the Footsteps class shows its caption only when walking or running starts, not on every step (see the Sound Kit).
 
 ## Sound Kit (new in 0.6)

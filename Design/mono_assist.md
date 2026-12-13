@@ -36,7 +36,11 @@ No pauses: MONO assist speech never contains commas or periods, including F2 rea
 
 The direction words are front, front left, front right, left, right and behind. Behind is deliberately one word with no left or right split, because the player is moving away from it and speed matters more than detail there.
 
+Direction zones (decided December 13, 2026), measured from straight ahead: front is within 15 degrees either side, front left and front right reach out to 60 degrees, left and right to 105 degrees, and behind is everything past that. Each border has about 5 degrees of overlap: a source has to cross clearly into the next zone before its direction changes, so one sitting right on a border doesn't flick back and forth.
+
 When announcements happen: a source is announced when it first comes within its announcement range (see the timing section) and again each time its direction changes, for example from front right to front. It is not repeated while it stays in the same direction.
+
+Leaving and coming back (decided December 13, 2026): a source that drops out of announcement range and later comes back in counts as new, so it plays its priority chime and is announced again.
 
 Cooldown: one second is the minimum gap between announcements, and it counts across the whole game, not per source. If directions change during the cooldown, nothing is spoken right away. When the second runs out, Soundstage gathers every source whose direction changed and speaks them together in one short sentence, in priority order from 5 down to 1, for example "obstacle front left power-up behind". The sentence has no commas or periods, so the speech engine doesn't pause between items. Each source is said once, in its newest direction. Changes that happened in between are dropped, so the player never hears a backlog of stale directions.
 
@@ -47,6 +51,8 @@ When a named source is in front of the player, a sonar ping plays alongside the 
 The sonar also gets louder as the target gets closer, so two things are packed into one sound without overlapping: ping speed means how centered the target is, and loudness means how close it is. Pitch stays the same. Volume changes use the existing volume gliding, so the sonar swells smoothly instead of jumping.
 
 The sonar tracks only one target at a time, and the choice comes from priority. Things to the sides and behind get speech only, with no sonar.
+
+Ping rate (decided December 13, 2026): about 2 pings a second at the outer edge of front left or front right (60 degrees), rising smoothly to about 10 a second dead centre, like a parking sensor. So the sonar covers the front, front left and front right zones. These are starting points to tune by ear in a demo.
 
 ### 4. Into-view chime
 
@@ -97,6 +103,10 @@ Ties: when two sources share the same priority, the one the player will reach so
 ## Timing: announce by time to contact, not distance
 
 A source enters announcement range based on how soon the player will reach it, not on raw distance. The rule is to announce when contact is about two seconds away. This value is a starting point to tune by playtesting.
+
+Time to contact is the distance divided by how fast the gap is shrinking. Soundstage works out that speed by itself from how the player and the source move each frame, so games don't pass speeds in.
+
+Things that aren't getting closer (decided December 13, 2026): a source the player isn't closing in on has no time to contact, like a monster standing still while the player stands still. So there's also a fallback distance: anything within it is announced whether or not it's moving. It's 3 units unless the game sets its own.
 
 Because the rule works in time, it adapts to movement speed automatically. A running player reaches things sooner, so they hear about them from farther away. A walking player hears about them later, when they're closer. This fits the existing Footsteps walk and run states without needing separate distance settings.
 
