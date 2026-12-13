@@ -181,3 +181,6 @@ cython_debug/
 .cursorindexingignore
 # Private connection details for Lawrence's testing machines. Never commit.
 ssh_info.md
+
+# Personal Claude Code notes (who tested what, machines, workflow). Never commit.
+CLAUDE.local.md

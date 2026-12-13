@@ -1,0 +1,123 @@
+# MONO Assist
+
+Design for the MONO assist feature in Soundstage Games. It's in its own file because the main design document never said how MONO assist should work. Link to it from design.md.
+
+Status: draft, written December 13, 2026.
+
+## Who it's for
+
+MONO assist is for players who can't rely on left-right stereo panning. That covers two groups. The first is players who can't wear headphones or are playing on poor speakers: a laptop with bad speakers, one small speaker, or any setup where left and right blur together. The second is players with hearing in only one ear, for whom a sound panned hard to one side can go quiet or disappear completely.
+
+Both groups need the same fix. Sounds must stay audible no matter where they're panned, and position has to be conveyed some other way than stereo.
+
+## Turning it on
+
+MONO assist is one toggle in the Soundstage (framework) settings menu, which opens with Command or Control plus Comma. Like every other Soundstage setting, it's saved in the single settings.json file, so every Soundstage game picks it up automatically. Games don't get their own MONO assist switch.
+
+```json
+{
+  "mono_assist": false
+}
+```
+
+## What changes when it's on
+
+Four things happen together.
+
+### 1. Mono mixdown
+
+The final output is mixed down to mono, so both channels carry the same signal. Nothing can vanish into a deaf ear or a broken speaker. Panning and pan gliding still run as normal inside the mixer, and the mixdown happens at the very end. That keeps the rest of the audio code unchanged, and lets turning MONO assist off restore normal stereo straight away.
+
+### 2. Spoken direction announcements
+
+Named sound sources (see the developer section) get short spoken direction callouts through the normal Soundstage speech system. The speech is designed to be as fast as possible, so each callout is just the source name and a direction, with no filler words. Examples: "monster left", "obstacle front right", "power-up front", "monster behind".
+
+No pauses: MONO assist speech never contains commas or periods, including F2 readouts. Several items are spoken as one run-on sentence so the speech engine doesn't add pauses, which keeps callouts as fast as possible.
+
+The direction words are front, front left, front right, left, right and behind. Behind is deliberately one word with no left or right split, because the player is moving away from it and speed matters more than detail there.
+
+When announcements happen: a source is announced when it first comes within its announcement range (see the timing section) and again each time its direction changes, for example from front right to front. It is not repeated while it stays in the same direction.
+
+Cooldown: one second is the minimum gap between announcements, and it counts across the whole game, not per source. If directions change during the cooldown, nothing is spoken right away. When the second runs out, Soundstage gathers every source whose direction changed and speaks them together in one short sentence, in priority order from 5 down to 1, for example "obstacle front left power-up behind". The sentence has no commas or periods, so the speech engine doesn't pause between items. Each source is said once, in its newest direction. Changes that happened in between are dropped, so the player never hears a backlog of stale directions.
+
+### 3. Front sonar
+
+When a named source is in front of the player, a sonar ping plays alongside the speech. Speech says roughly where something is ("power-up front right"). The sonar is a lining-up tool that works like a parking sensor: the closer the object gets to dead center in front, the faster the pings. That lets the player line up with a power-up they want to catch, or steer away from an obstacle.
+
+The sonar also gets louder as the target gets closer, so two things are packed into one sound without overlapping: ping speed means how centered the target is, and loudness means how close it is. Pitch stays the same. Volume changes use the existing volume gliding, so the sonar swells smoothly instead of jumping.
+
+The sonar tracks only one target at a time, and the choice comes from priority. Things to the sides and behind get speech only, with no sonar.
+
+### 4. Into-view chime
+
+A short chime plays whenever a named source comes into view, meaning it enters announcement range. It's a heads-up just before the spoken callout. Each priority gets its own chime, with a different pitch and loudness, so the player can tell how serious something is before any speech.
+
+Priority 1 and 2 chimes are low in pitch and quiet. You can just about hear them, but they stay in the background, so a field full of power-ups doesn't turn into wind chimes. Priority 3, 4 and 5 chimes are clearly louder, and each step up is higher in pitch, so priority 5 stands out the most.
+
+Even the loudest chime should have a soft attack, a short fade-in of a few milliseconds instead of an instant click, so priority 5 grabs attention without being startling.
+
+The chime is a sound, not speech, so it plays straight away even when the spoken callout has to wait for the cooldown or for higher-priority speech.
+
+### Sonar and chime sounds
+
+Soundstage ships default sonar and chime sounds, so every game works out of the box and players can learn one set. A game can include its own replacements if it wants a different feel, like a creepier sonar in a horror game. A game that replaces the chimes has to provide all five priority levels, keeping the same rule: low and quiet for 1 and 2, louder and higher for 3, 4 and 5. These are gameplay sounds, separate from the player's interface sound themes.
+
+### Captions and speech off
+
+MONO assist callouts always appear in the caption view, whether speech is on or off. When speech is turned off with F3, the callouts appear as captions only, and the sonar and chimes keep playing as normal, since they're sounds rather than speech.
+
+## Control key: stop speech, like a screen reader
+
+Control works like stopping a screen reader. Pressing it stops whatever is speaking right now, whether that's a game announcement or a MONO assist callout. Then MONO assist moves on to the next callout waiting in line, highest priority first. Nothing else changes: Control doesn't mute MONO assist, doesn't clear the line, and doesn't stop new callouts from coming in.
+
+If nothing is speaking, Control does nothing.
+
+## F2: where am I?
+
+F2 is the Soundstage "where am I?" key. When MONO assist is off, it just says the name of the current area, like "main game area".
+
+When MONO assist is on, F2 first reads every named source currently in range with its direction, from priority 5 down to priority 1, and then says the area name. Example: "obstacle behind main game area". If nothing is in range, it says "nothing in view main game area". F2 ignores the cooldown, since the player asked for it.
+
+## MONO assist speech comes first
+
+MONO assist speech always gets high priority over other game speech, because it tells the player about things that can make them lose.
+
+A new callout interrupts whatever is being spoken only when that speech is lower priority. If the current speech is the same priority or higher, the new callout waits for it to finish and then goes next. So a priority 5 "obstacle front" cuts off a priority 2 "power-up left", but a priority 2 callout never cuts off a priority 5 one.
+
+Arrow keys do not interrupt MONO assist callouts. Players hold arrows down to move during gameplay, and if arrows stopped speech, every callout would get cut off. This is an exception to the general Soundstage rule where Control and the arrow keys stop speech, and it applies only to MONO assist callouts in the game area. Menus and dialogs keep the normal rule.
+
+## Priority
+
+Each named sound source has a priority from 1 to 5, and 5 is the highest. The game developer sets priorities, not the player. A typical runner game sets obstacles above power-ups, because hitting an obstacle can lose you the game while missing a power-up just costs a bonus.
+
+Priority decides two things. It decides which front object the sonar locks onto when several are in front at once. It also decides which announcement is spoken first when several are waiting at the end of a cooldown.
+
+Ties: when two sources share the same priority, the one the player will reach sooner wins. It gets the sonar and is spoken first.
+
+## Timing: announce by time to contact, not distance
+
+A source enters announcement range based on how soon the player will reach it, not on raw distance. The rule is to announce when contact is about two seconds away. This value is a starting point to tune by playtesting.
+
+Because the rule works in time, it adapts to movement speed automatically. A running player reaches things sooner, so they hear about them from farther away. A walking player hears about them later, when they're closer. This fits the existing Footsteps walk and run states without needing separate distance settings.
+
+### Warning time setting
+
+Players choose a warning time of slow, medium or fast, to match how they play. It's a Soundstage setting in settings.json, so it carries across games. Slow gives the most warning, meaning callouts come earliest, and fast gives the least.
+
+```json
+{
+  "mono_assist_warning": "medium"
+}
+```
+
+Each game decides what slow, medium and fast actually mean in time to contact, because a fast runner and a slow survival game need different numbers. If a game doesn't set its own values, Soundstage falls back to defaults: slow 3 seconds, medium 2 seconds, fast 1 second. These are starting points to tune by playtesting.
+
+## Developer side
+
+When a game creates a sound source, it can give the source two extra values. The first is a short spoken name, like "monster", "obstacle" or "power-up". The second is a priority from 1 to 5.
+
+A source with a name takes part in MONO assist announcements and sonar. A source without a name, like ambience, music or footsteps, is simply mixed down to mono and never announced. Games don't need any special code paths for MONO assist. They describe their sources once, and Soundstage handles the rest whenever the player has the toggle on.
+
+## Open questions
+
+1. Mixdown level: summing left and right can clip, so we need to choose between averaging the channels and a constant-power mixdown. Listen to both before deciding.
