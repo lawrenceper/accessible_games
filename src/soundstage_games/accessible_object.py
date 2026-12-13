@@ -312,6 +312,12 @@ class Menu(Screen, AccessibleObject):
             return None
         return self._children[self.index]
 
+    @property
+    def focus_name(self) -> str:
+        """The focused item's name, for the caption view's header."""
+        item = self.focused
+        return item.name if item is not None else ""
+
     # ---------- the screen stack ----------
 
     def on_pushed(self) -> None:

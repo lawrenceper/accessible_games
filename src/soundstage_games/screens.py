@@ -66,6 +66,16 @@ class Screen:
         self.title = title
         self.app: App | None = None
 
+    @property
+    def focus_name(self) -> str:
+        """
+        The name of what the player is on, for the caption view's
+        header, like a menu's focused item. Empty for screens with
+        nothing to focus, like a GameArea.
+        """
+
+        return ""
+
     def speak(self, text: str, interrupt: bool = True) -> None:
         """A shortcut for speaking through the app's Speaker."""
         self.app.speaker.speak(text, interrupt)

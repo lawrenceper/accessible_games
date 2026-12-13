@@ -116,6 +116,10 @@ class Footsteps:
     changes the ground from the next step, and land plays a jump
     landing. Something has to call update every frame: a GameArea does
     that for footsteps made with area.footsteps().
+
+    The caption view shows a step's caption, like "Walking on grass",
+    only when something changes: setting off, switching between walking
+    and running, or stepping onto new ground. Every landing is shown.
     """
 
     def __init__(
@@ -143,6 +147,9 @@ class Footsteps:
         self.gait: str | None = None
         self.interval = DEFAULT_WALK_INTERVAL
         self.steps_taken = 0
+        # The (gait, surface) last captioned, so the caption view shows
+        # walking or running starting, not every single step.
+        self._captioned: tuple[str, str] | None = None
         self._until_next = 0.0
         self._rng = random.Random()
         self.surface = surface
@@ -178,8 +185,13 @@ class Footsteps:
         self._set_gait("run", interval)
 
     def stop(self) -> None:
-        """Stop stepping. The next walk or run steps right away."""
+        """
+        Stop stepping. The next walk or run steps right away, and its
+        first step is captioned again.
+        """
+
         self.gait = None
+        self._captioned = None
 
     def set_surface(self, surface: str) -> None:
         """
@@ -231,7 +243,16 @@ class Footsteps:
         side = -1 if self.steps_taken % 2 == 0 else 1
         pan = side * FOOT_PAN + self._rng.uniform(-FOOT_PAN_WOBBLE, FOOT_PAN_WOBBLE)
         volume *= self.volume * self._rng.uniform(QUIETEST_STEP, 1.0)
-        self.sounds.play(step_name(kind, self.surface), pan=pan, volume=volume)
+        # Only caption a step that starts something new: setting off,
+        # switching between walking and running, or new ground.
+        now = (kind, self.surface)
+        self.sounds.play(
+            step_name(kind, self.surface),
+            pan=pan,
+            volume=volume,
+            caption=now != self._captioned,
+        )
+        self._captioned = now
         self.steps_taken += 1
         if self.on_step is not None:
             self.on_step()

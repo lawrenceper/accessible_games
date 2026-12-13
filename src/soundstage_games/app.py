@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING, Any
 import pygame
 
 from .cache import SoundCache
+from .captions import Captions
 from .footsteps import register_footsteps
 from .keys import KeyEvent, KeyRepeat, translate
 from .mixer import CHANNELS, DEFAULT_SAMPLE_RATE, Mixer
@@ -49,7 +50,11 @@ if TYPE_CHECKING:
     from .screens import Screen
     from .speech import Speaker
 
-WINDOW_SIZE = (640, 480)
+WINDOW_SIZE = (800, 600)
+
+# Setting this environment variable to 1 turns the caption view on for
+# any game, without changing its code, like for a sighted helper.
+CAPTIONS_VARIABLE = "SOUNDSTAGE_CAPTIONS"
 
 # Played the moment a game has loaded, on every platform, so the player
 # knows it's running even before the first words are spoken.
@@ -239,6 +244,7 @@ class App:
         cache_folder: str | Path | None = None,
         footsteps: bool | None = None,
         channels: int = CHANNELS,
+        captions: bool | None = None,
     ) -> None:
         """
         title, artist, copyright and license describe the game, which
@@ -260,6 +266,11 @@ class App:
         surface that isn't registered is still registered the moment
         Footsteps uses it.
 
+        captions says whether the window shows the caption view (see
+        captions.py). Left as None, it's on only if the SOUNDSTAGE_CAPTIONS
+        environment variable is 1. Captions are collected either way, in
+        app.captions.
+
         Args:
             title: The game's name, also the window title.
             artist: Who made the game.
@@ -276,6 +287,8 @@ class App:
                 or None for yes unless headless.
             channels: How many sounds can play at once. Positional
                 sounds use two each.
+            captions: Whether to show the caption view, or None to
+                follow the SOUNDSTAGE_CAPTIONS environment variable.
         """
 
         self.title = title
@@ -285,15 +298,25 @@ class App:
         self.headless = headless
         self.fps = fps
 
+        if captions is None:
+            captions = os.environ.get(CAPTIONS_VARIABLE, "") == "1"
+        self.captions = Captions(visible=captions)
+        # What the window last showed, so it's only drawn again when
+        # something changed.
+        self._painted: tuple[bool, str, int] | None = None
+
         if speaker is None:
             speaker = RecordingSpeaker() if headless else None
         self._speaker = speaker
+        if speaker is not None:
+            speaker.listeners.append(self.captions.add_speech)
         self.mixer = Mixer(sample_rate, channels)
         self.synth = Synth(sample_rate)
         cache = None
         if cache_folder is not None or not headless:
             cache = SoundCache(cache_folder)
         self.sounds = SoundRegistry(self.mixer, self.synth, cache, game_name=title)
+        self.sounds.on_caption = self.captions.add_sound
         register_ui_sounds(self.sounds)
         if footsteps is None:
             footsteps = not headless
@@ -441,6 +464,7 @@ class App:
         # macOS it's happiest starting once pygame is up.
         if self._speaker is None:
             self._speaker = default_speaker()
+            self._speaker.listeners.append(self.captions.add_speech)
         return self._speaker
 
     # ---------- keys ----------
@@ -559,19 +583,49 @@ class App:
 
     def _paint(self) -> None:
         """
-        Fill the window with plain black and hand that picture to the
-        desktop. Games here have no graphics, but a window has to show
-        at least one picture to really count as open. On Wayland, the
-        Pi's desktop, a window that never has isn't shown at all, so it
+        Draw the window and hand that picture to the desktop: plain
+        black, or the caption view if it's on. A window has to show at
+        least one picture to really count as open. On Wayland, the Pi's
+        desktop, a window that never has isn't shown at all, so it
         can't take keyboard focus and the screen reader can't land on
-        it. It only needs doing once, and again whenever the desktop
-        asks for a redraw, not every frame.
+        it. It's drawn once at the start, again whenever the desktop
+        asks, and again when the captions change, never every frame.
         """
 
         surface = pygame.display.get_surface()
         if surface is not None:
-            surface.fill((0, 0, 0))
+            self._painted = self._caption_state()
+            self.captions.draw(surface, self.caption_header())
             pygame.display.flip()
+
+    def caption_header(self) -> str:
+        """
+        The caption view's header: the top screen's title and the
+        focused item, like "Options: Volume".
+
+        Returns:
+            The header, or an empty string with no screen.
+        """
+
+        top = self.top
+        if top is None:
+            return ""
+        if top.focus_name:
+            return f"{top.title}: {top.focus_name}"
+        return top.title
+
+    def _caption_state(self) -> tuple[bool, str, int]:
+        """
+        Everything the window shows, to tell when it needs drawing again.
+
+        Returns:
+            (whether captions show, the header, the caption change count),
+            with the last two blank while hidden.
+        """
+
+        if not self.captions.visible:
+            return (False, "", 0)
+        return (True, self.caption_header(), self.captions.changes)
 
     def step(self, seconds: float) -> None:
         """
@@ -613,6 +667,8 @@ class App:
         self.update_timers(seconds)
         if self.top is not None:
             self.top.update(seconds)
+        if self._started and self._caption_state() != self._painted:
+            self._paint()
 
     def run(self, first_screen: Screen | None = None) -> None:
         """

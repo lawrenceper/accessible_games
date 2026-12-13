@@ -75,6 +75,10 @@ Source = Recipe | str | Path | np.ndarray | list[str | Path | np.ndarray]
 # register says otherwise.
 POSITIONAL_BUSES = ("effects", "ambience")
 
+# Sounds on these buses never show in the caption view: menu blips and
+# typing clicks would bury the spoken lines.
+UNCAPTIONED_BUSES = ("ui",)
+
 # How many of the most recently played variants are skipped when picking
 # the next one. A sound with fewer variants holds back fewer, so there's
 # always at least one to pick.
@@ -126,6 +130,9 @@ class SoundRegistry:
         self._recent: dict[str, deque[int]] = {}
         self._rng = random.Random()
         self._loaded = False
+        # Told each played sound's caption. The App points this at the
+        # caption view.
+        self.on_caption: Callable[[str], None] | None = None
 
     # ---------- registering ----------
 
@@ -348,6 +355,7 @@ class SoundRegistry:
         loop: bool = False,
         fade_in: float = 0.0,
         muffled: bool = False,
+        caption: bool = True,
     ) -> Handle:
         """
         Play a sound by name on its own bus and return its Handle.
@@ -366,6 +374,8 @@ class SoundRegistry:
             fade_in: Seconds to fade in over.
             muffled: Whether to play the muffled copy. Sounds that
                 aren't positional have none, and play clear.
+            caption: Whether to show the sound's caption in the caption
+                view. Footsteps turn it off for all but the first step.
 
         Returns:
             The Handle for the playing sound.
@@ -382,6 +392,8 @@ class SoundRegistry:
                 "when the game starts, so it can't play until app.start() or "
                 "app.run() has been called"
             )
+        if caption:
+            self._caption(entry)
         return self.mixer.play(
             name,
             bus=entry.bus,
@@ -403,6 +415,7 @@ class SoundRegistry:
         loop: bool = False,
         fade_in: float = 0.0,
         hearing_distance: float = DEFAULT_HEARING_DISTANCE,
+        caption: bool = True,
     ) -> PositionalSound:
         """
         Play a sound at a spot in the world, placed for the listener's
@@ -423,6 +436,8 @@ class SoundRegistry:
             loop: Whether to keep playing until stopped.
             fade_in: Seconds to fade in over.
             hearing_distance: How far away it fades out completely.
+            caption: Whether to show the sound's caption in the caption
+                view.
 
         Returns:
             The PositionalSound, to move or stop it later.
@@ -437,6 +452,8 @@ class SoundRegistry:
             raise RuntimeError(
                 f"the sound {name!r} can't play until the game has started"
             )
+        if caption:
+            self._caption(entry)
         variant = self._pick_variant(name)
         volume = entry.volume * volume
         spot = place(listener, x, y, hearing_distance)
@@ -463,6 +480,23 @@ class SoundRegistry:
         return PositionalSound(
             name, bright, muffled, listener, x, y, volume, hearing_distance
         )
+
+    def _caption(self, entry: SoundEntry) -> None:
+        """
+        Send a sound's caption to the caption view, if it has one.
+        Interface sounds are left out, since every arrow press in a
+        menu would bury the spoken lines.
+
+        Args:
+            entry: The sound being played.
+        """
+
+        if (
+            self.on_caption is not None
+            and entry.caption
+            and entry.bus not in UNCAPTIONED_BUSES
+        ):
+            self.on_caption(entry.caption)
 
     def _pick_variant(self, name: str) -> int:
         """

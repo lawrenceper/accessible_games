@@ -86,6 +86,8 @@ Game info (decided in 0.6.1): when a game creates its App, it passes in its titl
 
 Visual text display (decided): the window stays blank by default. An optional setting turns on a caption view that shows the last few spoken lines in large, high-contrast text, plus the name of the focused object. It's for sighted friends or family following along, low-vision players, deaf and hard-of-hearing players, and anyone helping debug. It's built into the Engine, so games get it for free and never draw anything themselves. The same spoken-line history also feeds the headless test speaker.
 
+Caption view as built (December 13, 2026): every line the Speaker is asked to say goes into the caption view, even while speech is muted, and so does the caption of any sound that has one, except interface sounds, which would bury the speech. The window shows a yellow header naming the screen and the focused item, like "Options: Volume", then the newest lines along the bottom in large white text on black, with sound captions in pale blue square brackets. It's off by default. Until the settings dialog exists, a game can pass App(captions=True), or anyone can turn it on for any game by setting the SOUNDSTAGE_CAPTIONS environment variable to 1. It's only drawn again when something changes, never every frame. Lawrence can't check it by sight, so a sighted helper confirming it really appears is a next step.
+
 Sound captions in the caption view (new in 0.6): when a sound with a caption plays, the caption view shows it in square brackets, like "[Water drips somewhere in the dark]", the same way closed captions on TV describe sounds. A setting turns sound captions on or off separately from spoken lines.
 
 Text-only mode (new in 0.6): a setting turns speech off and the caption view on, so a deaf player can play the whole game by reading. Sound effects keep playing unless the player also turns them down. The opposite, audio-only, is simply the default: speech on and caption view off.
@@ -294,7 +296,7 @@ Calling walk with an interval, like 0.5 seconds, starts walking steps at that pa
 
 The caption shows only when walking or running starts, not on every step, so the caption view never floods.
 
-As built (December 12, 2026): walk and run start stepping right away from standing still. Switching between them keeps the timing, but never waits longer than the new pace. Steps alternate a little left and a little right, like two feet, with a touch of random pan and loudness, which is how the running game told the feet apart. land plays a jump landing. The caption part waits for the caption view.
+As built (December 12, 2026): walk and run start stepping right away from standing still. Switching between them keeps the timing, but never waits longer than the new pace. Steps alternate a little left and a little right, like two feet, with a touch of random pan and loudness, which is how the running game told the feet apart. land plays a jump landing. As built (December 13, 2026): a step is captioned only when it starts something new, setting off, switching between walking and running, or stepping onto new ground, and every landing is captioned.
 
 On step callback (optional): a game can give Footsteps a function to call each time a foot lands, if it wants movement locked to the steps. It's optional on purpose. Lawrence's games let steps and movement drift a little, the way a real person doesn't land a step exactly when they cross into a new square, which sounds more human.
 

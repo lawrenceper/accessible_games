@@ -53,9 +53,12 @@ class Speaker:
     """
 
     def __init__(self) -> None:
-        """Start unmuted, with an empty history."""
+        """Start unmuted, with an empty history and no listeners."""
         self.history: list[str] = []
         self.muted = False
+        # Functions told about every line, even while muted. The App
+        # adds the caption view here.
+        self.listeners: list[Callable[[str], None]] = []
 
     def speak(self, text: object, interrupt: bool = True) -> None:
         """
@@ -77,6 +80,8 @@ class Speaker:
 
         self.history.append(text)
         del self.history[:-HISTORY_LIMIT]
+        for listener in self.listeners:
+            listener(text)
 
         if self.muted:
             return
