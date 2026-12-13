@@ -655,6 +655,22 @@ class Mixer:
             if handle.bus in buses:
                 handle.resume()
 
+    def stop_buses(self, buses: tuple[str, ...], fade_out: float = 0.0) -> None:
+        """
+        Stop every sound playing on these buses, leaving the others
+        alone. A sound tutorial stops the game buses when it closes, so
+        a looping demo can't follow the player into a game while the
+        menu's own back sound still plays.
+
+        Args:
+            buses: The names of the buses to stop.
+            fade_out: Seconds to fade out over. 0 stops at once.
+        """
+
+        for handle in self._playing_handles():
+            if handle.bus in buses:
+                handle.stop(fade_out)
+
     # ---------- every frame ----------
 
     def update(self, seconds: float) -> None:

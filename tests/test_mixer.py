@@ -389,3 +389,15 @@ def test_without_a_sound_device_play_is_quiet_but_logged():
     mixer.update(DEFAULT_GLIDE)
     handle.stop()
     assert mixer.history == ["blip"]
+
+
+def test_stop_buses_stops_only_those_buses(app, mixer):
+    mixer.load("hum", long_tone(app))
+    effect = mixer.play("hum", bus="effects", loop=True)
+    music = mixer.play("hum", bus="music", loop=True)
+    menu = mixer.play("hum", bus="ui", loop=True)
+    mixer.stop_buses(("effects", "music"))
+    assert not effect.is_playing
+    assert not music.is_playing
+    assert menu.is_playing
+    menu.stop()

@@ -213,17 +213,24 @@ class Footsteps:
             # when frames don't land exactly on a step.
             self._until_next = max(0.0, self._until_next + self.interval)
 
-    def step(self) -> None:
+    def step(self, gait: str | None = None, volume: float = 1.0) -> None:
         """
         Play one step now, on the current surface, alternating feet.
-        update calls this, but a game can also call it itself.
+        update calls this, but a game that times its own steps (say,
+        one per stride of distance covered) can call it itself.
+
+        Args:
+            gait: "walk" or "run" for this step, or None for the
+                current gait (walking when standing still).
+            volume: Multiplies this step's loudness, from 0 to 1, like
+                louder steps at higher speeds.
         """
 
-        kind = self.gait or "walk"
+        kind = gait or self.gait or "walk"
         # Left foot, then right foot, each with a little wobble.
         side = -1 if self.steps_taken % 2 == 0 else 1
         pan = side * FOOT_PAN + self._rng.uniform(-FOOT_PAN_WOBBLE, FOOT_PAN_WOBBLE)
-        volume = self.volume * self._rng.uniform(QUIETEST_STEP, 1.0)
+        volume *= self.volume * self._rng.uniform(QUIETEST_STEP, 1.0)
         self.sounds.play(step_name(kind, self.surface), pan=pan, volume=volume)
         self.steps_taken += 1
         if self.on_step is not None:

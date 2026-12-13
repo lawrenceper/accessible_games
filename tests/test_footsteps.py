@@ -132,3 +132,25 @@ def test_land_plays_a_landing(app):
     steps = Footsteps(app.sounds, "sand")
     steps.land()
     assert app.mixer.history == ["footstep.land.sand"]
+
+
+def test_a_game_can_time_its_own_steps(app):
+    steps = Footsteps(app.sounds, "tile")
+    steps.step(gait="run")
+    steps.step()
+    assert app.mixer.history == ["footstep.run.tile", "footstep.walk.tile"]
+    assert steps.steps_taken == 2
+
+
+def test_a_step_can_be_quieter(app, monkeypatch):
+    volumes = []
+    real_play = app.sounds.play
+
+    def play(name, volume=1.0, **options):
+        volumes.append(volume)
+        return real_play(name, volume=volume, **options)
+
+    monkeypatch.setattr(app.sounds, "play", play)
+    steps = Footsteps(app.sounds, "tile", volume=0.8)
+    steps.step(volume=0.5)
+    assert volumes[0] <= 0.4 + 1e-9
