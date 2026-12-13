@@ -39,7 +39,7 @@ import pygame
 from .cache import SoundCache
 from .footsteps import register_footsteps
 from .keys import KeyEvent, KeyRepeat, translate
-from .mixer import DEFAULT_SAMPLE_RATE, Mixer
+from .mixer import CHANNELS, DEFAULT_SAMPLE_RATE, Mixer
 from .sounds import SoundRegistry
 from .speech import RecordingSpeaker, default_speaker
 from .synth import Synth
@@ -238,6 +238,7 @@ class App:
         sample_rate: int = DEFAULT_SAMPLE_RATE,
         cache_folder: str | Path | None = None,
         footsteps: bool | None = None,
+        channels: int = CHANNELS,
     ) -> None:
         """
         title, artist, copyright and license describe the game, which
@@ -273,6 +274,8 @@ class App:
                 default.
             footsteps: Whether to make every footstep surface at startup,
                 or None for yes unless headless.
+            channels: How many sounds can play at once. Positional
+                sounds use two each.
         """
 
         self.title = title
@@ -285,7 +288,7 @@ class App:
         if speaker is None:
             speaker = RecordingSpeaker() if headless else None
         self._speaker = speaker
-        self.mixer = Mixer(sample_rate)
+        self.mixer = Mixer(sample_rate, channels)
         self.synth = Synth(sample_rate)
         cache = None
         if cache_folder is not None or not headless:

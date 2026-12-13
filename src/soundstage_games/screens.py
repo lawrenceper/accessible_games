@@ -23,7 +23,9 @@ def joined(*parts: str) -> str:
     """
     Join the parts that aren't empty with periods, so a screen reader
     pauses between them: joined("Menu closed", "Main") is
-    "Menu closed. Main".
+    "Menu closed. Main". A part that already ends in a period, question
+    mark or exclamation mark just gets a space, so it never doubles up
+    into "Enter.. Main".
 
     Args:
         *parts: The pieces of text to join. Empty ones are skipped.
@@ -32,7 +34,15 @@ def joined(*parts: str) -> str:
         The joined text.
     """
 
-    return ". ".join(part for part in parts if part)
+    text = ""
+    for part in parts:
+        part = part.strip()
+        if not part:
+            continue
+        if text:
+            text += " " if text.endswith((".", "?", "!")) else ". "
+        text += part
+    return text
 
 
 class Screen:

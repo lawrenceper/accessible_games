@@ -398,3 +398,8 @@ def test_real_games_get_every_footstep_and_headless_ones_none():
     every = App("Loud", headless=True, footsteps=True)
     for surface in SURFACES:
         assert every.sounds.has(f"footstep.run.{surface}")
+
+
+def test_a_game_can_ask_for_more_sound_channels():
+    app = App("Busy", headless=True, channels=48)
+    assert app.mixer.channels == 48

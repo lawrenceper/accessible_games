@@ -430,3 +430,13 @@ def test_holding_escape_only_closes_one_menu(app, main):
     app.hold("escape")
     app.step(3.0)
     assert app.top is main
+
+
+def test_joined_never_doubles_up_periods():
+    from soundstage_games.screens import joined
+
+    assert joined("Menu closed", "Main") == "Menu closed. Main"
+    assert joined("Use the arrows, then Enter.", "Main menu") == (
+        "Use the arrows, then Enter. Main menu"
+    )
+    assert joined("Ready?", "", "Go") == "Ready? Go"
