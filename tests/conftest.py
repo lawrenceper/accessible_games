@@ -1,7 +1,15 @@
 import ast
 from pathlib import Path
 
-EXCLUDED_DIRS = {".venv", ".git", "__pycache__", "build", "dist", ".pytest_cache", ".ruff_cache"}
+EXCLUDED_DIRS = {
+    ".venv",
+    ".git",
+    "__pycache__",
+    "build",
+    "dist",
+    ".pytest_cache",
+    ".ruff_cache",
+}
 
 
 class DefinitionCounter(ast.NodeVisitor):

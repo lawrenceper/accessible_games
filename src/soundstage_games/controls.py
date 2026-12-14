@@ -989,7 +989,9 @@ class TextBox(Control):
             )
         else:
             start, end = (
-                (self.cursor - 1, self.cursor) if before else (self.cursor, self.cursor + 1)
+                (self.cursor - 1, self.cursor)
+                if before
+                else (self.cursor, self.cursor + 1)
             )
         if start < 0 or end > len(self.text) or start == end:
             self.app.sounds.play("ui.edge")

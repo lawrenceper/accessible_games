@@ -119,9 +119,7 @@ def test_positions_count_within_the_group():
 
 def test_tabbing_into_a_group_says_its_name(app, settings):
     app.press("tab")
-    assert app.speaker.last == (
-        "Audio group. Music. Checkbox. Unchecked. One of two"
-    )
+    assert app.speaker.last == ("Audio group. Music. Checkbox. Unchecked. One of two")
 
 
 def test_moving_within_a_group_doesnt_repeat_its_name(app, settings):

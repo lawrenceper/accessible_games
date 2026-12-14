@@ -133,7 +133,9 @@ def open_options(item: MenuItem) -> None:
     player = dialog.add(Group("Player"))
     player.add(TextBox("Player name", text=settings["Player name"], echo_words=True))
     player.add(
-        TextBox("Secret code", text=settings["Secret code"], password=True, max_length=8)
+        TextBox(
+            "Secret code", text=settings["Secret code"], password=True, max_length=8
+        )
     )
 
     sound = dialog.add(Group("Sound"))
