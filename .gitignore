@@ -182,5 +182,8 @@ cython_debug/
 # Private connection details for Lawrence's testing machines. Never commit.
 ssh_info.md
 
-# Personal Claude Code notes (who tested what, machines, workflow). Never commit.
+# Personal Claude Code notes (machines, workflow). Never commit.
 CLAUDE.local.md
+
+# decisions (who decided what, why, when, how, etc). Never commit.
+decisions.local.md

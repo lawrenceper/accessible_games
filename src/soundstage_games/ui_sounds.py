@@ -36,6 +36,12 @@ FIFTH = BASE * 3 / 2
 OCTAVE = BASE * 2
 
 
+# The slider tick's pitches: 25 semitones make two octaves, from 600
+# hertz at a slider's minimum up to 2,400 at its maximum, with 1,200 in
+# the middle.
+SLIDER_PITCHES = 25
+SLIDER_LOW = 600.0
+
 # How much louder than its written level every ui sound plays. Each
 # recipe below gives its level next to the others (a menu move at 0.3,
 # an error at 0.4), and this lifts the whole set together, so they stay
@@ -242,8 +248,16 @@ def checkbox_unchecked(synth: Synth, seed: int) -> np.ndarray:
 
 
 def slider_tick(synth: Synth, seed: int) -> np.ndarray:
-    """Moving a slider one step: the tiniest, highest tick in the set."""
-    return finish(synth, blip(synth, 1500, 0.03, 90), 0.25)
+    """
+    Moving a slider one step: the tiniest tick in the set, at one of
+    SLIDER_PITCHES pitches a semitone apart. The seed picks the pitch,
+    from SLIDER_LOW for a slider's minimum up two octaves for its
+    maximum, so a Slider plays variant 0 at the bottom and the last
+    variant at the top.
+    """
+
+    freq = SLIDER_LOW * 2 ** (seed / 12)
+    return finish(synth, blip(synth, freq, 0.03, 90), 0.25)
 
 
 def combo_change(synth: Synth, seed: int) -> np.ndarray:
@@ -461,7 +475,8 @@ def register_ui_sounds(sounds: SoundRegistry) -> None:
         "ui.slider.tick",
         slider_tick,
         "Slider moves",
-        "A tiny high tick each time a slider moves one step.",
+        "A tiny tick each time a slider moves, higher for bigger values.",
+        variants=SLIDER_PITCHES,
     )
     add(
         "ui.combo.change",

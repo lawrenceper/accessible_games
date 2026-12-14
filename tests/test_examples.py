@@ -79,3 +79,24 @@ def test_footsteps_demo_walks_every_surface(load_example):
         app.press("down")
     walked = {name for name in app.mixer.history if name.startswith("footstep.walk")}
     assert len(walked) == len(demo.surfaces)
+
+
+def test_dialog_demo_saves_and_cancels(load_example):
+    demo = load_example("dialog_demo")
+    app = demo.app
+    app.start()
+    app.push(demo.main)
+    app.press("enter")
+    assert app.speaker.last.startswith("Game options dialog")
+    app.press("space")
+    assert app.speaker.last == "Unchecked"
+    app.press("tab", shift=True)
+    app.press("enter")
+    assert app.speaker.last.startswith("Dialog closed. Nothing changed")
+    assert demo.settings["Music"] is True
+    app.press("enter")
+    app.press("tab")
+    app.press("down")
+    app.press("enter")
+    assert app.speaker.last.startswith("Settings saved")
+    assert demo.settings["Difficulty"] == "Hard"

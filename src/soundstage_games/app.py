@@ -377,7 +377,7 @@ class App:
         screen.on_pushed()
         screen.announce()
 
-    def pop(self, prefix: str = "") -> Screen | None:
+    def pop(self, prefix: str = "", announce: bool = True) -> Screen | None:
         """
         Take the top screen off and re-announce the one underneath.
         Popping the last screen ends the game.
@@ -388,6 +388,9 @@ class App:
 
         Args:
             prefix: Something to say first, or empty text for nothing.
+            announce: Whether to re-announce the screen underneath. A
+                Dialog's button turns it off, so whatever the button
+                opens next speaks instead.
 
         Returns:
             The screen that came off, or None if the stack was empty.
@@ -395,9 +398,11 @@ class App:
 
         if not self.screens:
             return None
-        return self.pop_through(self.top, prefix)
+        return self.pop_through(self.top, prefix, announce)
 
-    def pop_through(self, screen: Screen, prefix: str = "") -> Screen | None:
+    def pop_through(
+        self, screen: Screen, prefix: str = "", announce: bool = True
+    ) -> Screen | None:
         """
         Take screens off the top until screen itself has come off, then
         re-announce whatever is on top, just once. Quitting a game from
@@ -407,6 +412,7 @@ class App:
         Args:
             screen: The screen to close, along with everything above it.
             prefix: Something to say first, or empty text for nothing.
+            announce: Whether to re-announce whatever ends up on top.
 
         Returns:
             The screen that came off, or None if it wasn't on the stack.
@@ -424,9 +430,9 @@ class App:
             self.quit()
             return screen
         self.top.on_uncovered()
-        if prefix:
+        if announce and prefix:
             self.top.announce(prefix)
-        else:
+        elif announce:
             self.top.announce()
         return screen
 

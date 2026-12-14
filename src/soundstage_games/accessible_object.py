@@ -21,7 +21,7 @@ from .screens import Screen, joined
 from .typed import Typed
 
 if TYPE_CHECKING:
-    from .app import Timer
+    from .app import App, Timer
     from .keys import KeyEvent
 
 
@@ -58,7 +58,10 @@ class AccessibleObject:
 
         self.name = name
         self.role = role
-        self.descriptive_value = descriptive_value
+        # Controls like Checkbox and Slider work their value out from
+        # what they hold, as a property, so there's nothing to set.
+        if not isinstance(type(self).descriptive_value, property):
+            self.descriptive_value = descriptive_value
         self.hint = hint
         self.hint_wait_time = hint_wait_time
         self.parent: AccessibleObject | None = None
@@ -216,7 +219,47 @@ class Submenu(MenuItem):
         self.menu = menu
 
 
-class Menu(Screen, AccessibleObject):
+class FocusHints:
+    """
+    Speaks the focused object's hint after a pause, for screens that
+    move focus, like Menu and Dialog.
+
+    The countdown starts once the object has finished being read, and
+    the hint is only spoken if the screen is still on top with the same
+    object focused, so fast arrowing or tabbing never hears hints. A
+    screen using this needs app, focused and a _hint_timer that starts
+    as None.
+    """
+
+    _hint_timer: Timer | None
+    app: App
+
+    def _start_hint(self) -> None:
+        """Start the timer for the focused item's hint, if it has one. The
+        countdown starts once the item has finished being read."""
+        self._cancel_hint()
+        item = self.focused
+        if item is None or not item.hint:
+            return
+
+        def speak_hint() -> None:
+            """Speak the hint, queued after whatever is speaking."""
+            # Only if the player is still in this menu, on the same item.
+            if self.app.top is self and self.focused is item:
+                self.speak(item.hint, interrupt=False)
+
+        self._hint_timer = self.app.after(
+            item.hint_wait_time, speak_hint, after_speech=True
+        )
+
+    def _cancel_hint(self) -> None:
+        """Stop the waiting hint timer, if there is one."""
+        if self._hint_timer is not None:
+            self._hint_timer.cancel()
+            self._hint_timer = None
+
+
+class Menu(FocusHints, Screen, AccessibleObject):
     """A list of menu items that sits on the screen stack.
 
     Keys:
@@ -481,7 +524,7 @@ class Menu(Screen, AccessibleObject):
         self.app.pop("Menu closed")
         return True
 
-    # ---------- focus and hints ----------
+    # ---------- focus ----------
 
     def _focus(self, index: int, sound: str, speak: bool = True) -> None:
         """
@@ -502,30 +545,6 @@ class Menu(Screen, AccessibleObject):
         else:
             # Spoken by key_released once the player lets go.
             self._landed_silently = True
-
-    def _start_hint(self) -> None:
-        """Start the timer for the focused item's hint, if it has one. The
-        countdown starts once the item has finished being read."""
-        self._cancel_hint()
-        item = self.focused
-        if item is None or not item.hint:
-            return
-
-        def speak_hint() -> None:
-            """Speak the hint, queued after whatever is speaking."""
-            # Only if the player is still in this menu, on the same item.
-            if self.app.top is self and self.focused is item:
-                self.speak(item.hint, interrupt=False)
-
-        self._hint_timer = self.app.after(
-            item.hint_wait_time, speak_hint, after_speech=True
-        )
-
-    def _cancel_hint(self) -> None:
-        """Stop the waiting hint timer, if there is one."""
-        if self._hint_timer is not None:
-            self._hint_timer.cancel()
-            self._hint_timer = None
 
 
 # Example use

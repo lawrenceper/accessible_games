@@ -6,9 +6,50 @@ This is Lawrence's first draft. It isn't wired into the App yet.
 """
 
 import json
+import math
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
+
+
+def slider_stops(minimum: float, maximum: float, step: float) -> list[float]:
+    """
+    Every value a slider can land on, from minimum to maximum.
+
+    The stops start at minimum and go up by step. The maximum is always
+    the last stop, even when it isn't a whole number of steps away, so
+    0 to 100 in steps of 30 gives 0, 30, 60, 90 and 100, with a shorter
+    last step, the way Windows and macOS sliders work. Each stop is
+    worked out as minimum plus a count of steps, never by adding step
+    over and over, so decimal steps like 0.1 don't drift.
+
+    Args:
+        minimum: The lowest value.
+        maximum: The highest value, above minimum.
+        step: How far apart the stops are, above zero.
+
+    Returns:
+        The stops in order. Whole number bounds and steps give ints.
+
+    Raises:
+        ValueError: If minimum isn't below maximum or step isn't above
+            zero.
+    """
+
+    if minimum >= maximum or step <= 0:
+        raise ValueError("a slider needs minimum below maximum and a positive step")
+    whole = all(isinstance(n, int) for n in (minimum, maximum, step))
+    # The tiny extra stops 0.3 / 0.1 counting as 2.9999999999999996 steps.
+    count = math.floor((maximum - minimum) / step + 1e-9)
+    stops = []
+    for number in range(count + 1):
+        stop = minimum + number * step
+        stops.append(stop if whole else round(stop, 10))
+    if math.isclose(stops[-1], maximum, rel_tol=0, abs_tol=step * 1e-6):
+        stops[-1] = maximum
+    else:
+        stops.append(maximum)
+    return stops
 
 
 class Setting(ABC):
@@ -107,7 +148,12 @@ class ListSetting(Setting):
 
 
 class SliderSetting(Setting):
-    """A whole number setting that moves in steps, like a volume."""
+    """
+    A whole number setting that moves in steps, like a volume.
+
+    It moves between stops (see slider_stops), so the maximum can always
+    be reached even when the range isn't a whole number of steps.
+    """
 
     type_name = "slider"
 
@@ -128,7 +174,8 @@ class SliderSetting(Setting):
             minimum: The lowest value.
             maximum: The highest value.
             step: How far one increase or decrease moves.
-            default: The value it starts at. None means minimum.
+            default: The value it starts at, moved to the nearest stop.
+                None means minimum.
             scale: What to divide by for scaled, like 100 to turn 70
                 into 0.7.
 
@@ -146,7 +193,11 @@ class SliderSetting(Setting):
         self.maximum = maximum
         self.step = step
         self.scale = scale
-        super().__init__(name, default if default is not None else minimum)
+        self.stops = slider_stops(minimum, maximum, step)
+        super().__init__(name, minimum)
+        if default is not None:
+            self.default = self._snap(default)
+            self._value = self.default
 
     @property
     def scaled(self) -> float:
@@ -155,19 +206,16 @@ class SliderSetting(Setting):
 
     def _snap(self, value: int) -> int:
         """
-        Keep a value in range and on a step.
+        Find the stop nearest a value.
 
         Args:
             value: The value to snap.
 
         Returns:
-            The nearest value from minimum in whole steps, never past
-            minimum or maximum.
+            The nearest stop. Halfway between two picks the lower one.
         """
 
-        value = max(self.minimum, min(self.maximum, value))
-        steps = round((value - self.minimum) / self.step)
-        return min(self.minimum + steps * self.step, self.maximum)
+        return min(self.stops, key=lambda stop: abs(stop - value))
 
     def is_valid(self, value: Any) -> bool:
         """
@@ -190,7 +238,7 @@ class SliderSetting(Setting):
     def set_value(self, value: Any) -> None:
         """
         Set the value, falling back to the default if it's invalid, then
-        snapping it onto a step.
+        snapping it onto the nearest stop.
 
         Args:
             value: The value to set.
@@ -200,12 +248,14 @@ class SliderSetting(Setting):
         self._value = self._snap(self._value)
 
     def increase(self) -> None:
-        """Move up one step. Stays put at maximum."""
-        self._value = self._snap(self._value + self.step)
+        """Move up to the next stop. Stays put at maximum."""
+        index = self.stops.index(self._value)
+        self._value = self.stops[min(index + 1, len(self.stops) - 1)]
 
     def decrease(self) -> None:
-        """Move down one step. Stays put at minimum."""
-        self._value = self._snap(self._value - self.step)
+        """Move down to the stop before. Stays put at minimum."""
+        index = self.stops.index(self._value)
+        self._value = self.stops[max(index - 1, 0)]
 
 
 class BoolSetting(Setting):

@@ -356,6 +356,7 @@ class SoundRegistry:
         fade_in: float = 0.0,
         muffled: bool = False,
         caption: bool = True,
+        variant: int | None = None,
     ) -> Handle:
         """
         Play a sound by name on its own bus and return its Handle.
@@ -376,6 +377,9 @@ class SoundRegistry:
                 aren't positional have none, and play clear.
             caption: Whether to show the sound's caption in the caption
                 view. Footsteps turn it off for all but the first step.
+            variant: Which variant to play, counting from 0, or None
+                for a random one that wasn't heard recently. A Slider
+                uses this to pick the slider tick's pitch.
 
         Returns:
             The Handle for the playing sound.
@@ -401,7 +405,7 @@ class SoundRegistry:
             pan=pan,
             loop=loop,
             fade_in=fade_in,
-            variant=self._pick_variant(name),
+            variant=self._pick_variant(name) if variant is None else variant,
             muffled=muffled and self.mixer.has_muffled(name),
         )
 
@@ -498,6 +502,25 @@ class SoundRegistry:
         ):
             self.on_caption(entry.caption)
 
+    def variant_count(self, name: str) -> int:
+        """
+        How many variants a sound has.
+
+        Args:
+            name: The sound's name.
+
+        Returns:
+            The number of variants, 1 for a sound with none.
+
+        Raises:
+            KeyError: If no sound has that name.
+        """
+
+        entry = self.entry(name)
+        if isinstance(entry.source, list):
+            return len(entry.source)
+        return entry.variants
+
     def _pick_variant(self, name: str) -> int:
         """
         A random variant, skipping the ones heard most recently, so the
@@ -511,11 +534,7 @@ class SoundRegistry:
             The variant to play, counting from 0.
         """
 
-        entry = self._entries[name]
-        if isinstance(entry.source, list):
-            count = len(entry.source)
-        else:
-            count = entry.variants
+        count = self.variant_count(name)
         if count == 1:
             return 0
         recent = self._recent.get(name)

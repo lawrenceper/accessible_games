@@ -11,6 +11,7 @@ from soundstage_games.settings import (
     Setting,
     Settings,
     SliderSetting,
+    slider_stops,
 )
 
 # Setting itself
@@ -132,16 +133,36 @@ def test_slider_stops_at_its_ends():
     assert volume.value == 0
 
 
-@pytest.mark.xfail(
-    reason="_snap rounds 100 back to 90, so a maximum off the step grid "
-    "can never be reached. Lawrence to decide the fix.",
-    strict=True,
-)
 def test_slider_can_reach_a_maximum_off_the_step_grid():
     # 0, 30, 60, 90 are on the grid, and 100 is the maximum.
     speed = SliderSetting("speed", 0, 100, 30, default=90)
     speed.increase()
     assert speed.value == 100
+
+
+def test_slider_steps_down_from_an_off_grid_maximum_to_the_last_stop():
+    speed = SliderSetting("speed", 0, 100, 30, default=100)
+    speed.decrease()
+    assert speed.value == 90
+
+
+def test_slider_stops_end_on_the_maximum():
+    assert slider_stops(0, 100, 30) == [0, 30, 60, 90, 100]
+    assert slider_stops(0, 100, 10)[-2:] == [90, 100]
+
+
+def test_slider_stops_with_decimal_steps_dont_drift():
+    stops = slider_stops(0.5, 2.0, 0.1)
+    assert len(stops) == 16
+    assert stops[2] == 0.7
+    assert stops[-1] == 2.0
+
+
+def test_slider_stops_need_a_real_range():
+    with pytest.raises(ValueError):
+        slider_stops(1, 1, 1)
+    with pytest.raises(ValueError):
+        slider_stops(0, 1, 0)
 
 
 def test_slider_scaled_value():
