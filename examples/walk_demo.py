@@ -36,17 +36,16 @@ from soundstage_games import (
     App,
     GameArea,
     KeyEvent,
-    Menu,
+    MainMenu,
     MenuItem,
     Number,
-    SoundTutorial,
     Synth,
 )
 
 app = App(
     "Walk demo",
-    artist="Lawrence",
-    copyright="2026 Lawrence",
+    artist="Soundstage Games",
+    copyright="2026 Soundstage Games contributors",
     license="MIT",
 )
 
@@ -316,21 +315,9 @@ def start(item: MenuItem) -> None:
     app.push(Field())
 
 
-def quit_demo(item: MenuItem) -> None:
-    """
-    Quit the demo.
 
-    Args:
-        item: The Quit item.
-    """
-
-    app.quit()
-
-
-main = Menu("Walk demo")
+main = MainMenu("Walk demo")
 main.add_item("Start", start, hint="Walk around a field full of sounds.")
-main.add_submenu("Learn game sounds", SoundTutorial())
-main.add_item("Quit", quit_demo)
 
 
 if __name__ == "__main__":

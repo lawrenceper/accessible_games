@@ -124,8 +124,8 @@ def main() -> None:
     """Make the App and start on the main screen."""
     app = App(
         "Soundstage Demo",
-        artist="Lawrence",
-        copyright="2026 Lawrence",
+        artist="Soundstage Games",
+        copyright="2026 Soundstage Games contributors",
         license="MIT",
     )
     app.run(MainScreen())

@@ -361,7 +361,7 @@ def test_enter_on_a_checkbox_presses_the_default_button(app, dialog, pressed):
 
 
 def test_enter_with_no_default_button_does_nothing(app, main):
-    box = Dialog("Box", buttons=False)
+    box = Dialog("Box", ok=False, cancel=False)
     box.add(Checkbox("Music"))
     app.push(box)
     app.mixer.history.clear()
@@ -382,7 +382,7 @@ def test_escape_says_dialog_closed_and_presses_cancel(app, dialog, main, pressed
 
 
 def test_escape_without_a_cancel_button_just_closes(app, main):
-    box = Dialog("Box", buttons=False)
+    box = Dialog("Box", ok=False, cancel=False)
     box.add(Checkbox("Music"))
     app.push(box)
     app.press("escape")
@@ -460,8 +460,8 @@ def test_ok_and_cancel_speak_their_positions(app, main):
     assert app.speaker.last == "Cancel. Button. Three of three"
 
 
-def test_buttons_false_leaves_the_dialog_empty(app):
-    box = Dialog("Box", buttons=False)
+def test_leaving_out_both_buttons_leaves_the_dialog_empty(app):
+    box = Dialog("Box", ok=False, cancel=False)
     assert box.controls == ()
     assert box.ok_button is None
     assert box.cancel_button is None
@@ -524,3 +524,43 @@ def test_ok_and_cancel_are_not_in_the_values(app):
     box = Dialog("Box")
     box.add(Checkbox("Music"))
     assert box.values == {"Music": False}
+
+
+
+def test_a_yes_or_no_dialog_can_leave_out_ok(app, main):
+    answers = []
+    box = Dialog("Quit", message="Are you sure?", ok=False)
+    box.add(Button("Yes", lambda values: answers.append("yes"), default=True))
+    app.push(box)
+    assert [control.name for control in box.controls] == ["Yes", "Cancel"]
+    assert box.ok_button is None
+    assert app.speaker.last == (
+        "Quit dialog. Are you sure? Yes. Button. One of two"
+    )
+
+
+def test_the_games_own_default_button_beats_the_built_in_ok(app, main):
+    rolled = []
+    box = Dialog("Dice")
+    box.add(Checkbox("Lucky"))
+    box.add(Button("Roll", lambda values: rolled.append(values), default=True))
+    app.push(box)
+    app.press("enter")
+    assert rolled == [{"Lucky": False}]
+
+
+def test_the_games_own_cancel_button_beats_the_built_in_cancel(app, main):
+    said = []
+    box = Dialog("Box")
+    box.add(Button("Never mind", lambda values: said.append("mine"), cancel=True))
+    app.push(box)
+    app.press("escape")
+    assert said == ["mine"]
+
+
+def test_a_dialog_can_leave_out_cancel(app, main):
+    box = Dialog("Notice", message="Saved.", cancel=False)
+    assert [control.name for control in box.controls] == ["OK"]
+    app.push(box)
+    app.press("escape")
+    assert app.top is main

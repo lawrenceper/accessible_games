@@ -213,6 +213,6 @@ class SoundScreen(Screen):
 
 
 if __name__ == "__main__":
-    app = App("Sound Demo", artist="Lawrence")
+    app = App("Sound Demo", artist="Soundstage Games")
     register_sounds(app.sounds)
     app.run(SoundScreen())

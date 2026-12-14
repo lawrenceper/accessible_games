@@ -46,8 +46,10 @@ class Dialog(FocusHints, Screen, AccessibleObject):
     Every Dialog comes with an OK button (the default, so Enter presses
     it from other controls) and a Cancel button (pressed by Escape),
     which always stay last in the Tab order, whatever is added after
-    them. on_ok and on_cancel are their functions. A dialog that needs
-    its own buttons instead, like Yes and No, passes buttons=False.
+    them. on_ok and on_cancel are their functions. Either can be left
+    out: a Yes or No question passes ok=False and adds its own Yes
+    button. Enter presses the game's own default button if it added
+    one, and the built-in OK otherwise.
     """
 
     def __init__(
@@ -57,10 +59,11 @@ class Dialog(FocusHints, Screen, AccessibleObject):
         hint: str = "",
         on_ok: Callable[[dict[str, Any]], str | None] | None = None,
         on_cancel: Callable[[dict[str, Any]], str | None] | None = None,
-        buttons: bool = True,
+        ok: bool = True,
+        cancel: bool = True,
     ) -> None:
         """
-        Make a dialog holding just its OK and Cancel buttons.
+        Make a dialog holding just its built-in OK and Cancel buttons.
 
         Args:
             title: The dialog's name, spoken as "{title} dialog".
@@ -72,8 +75,8 @@ class Dialog(FocusHints, Screen, AccessibleObject):
                 screen underneath, like "Settings saved".
             on_cancel: Called with every value when Cancel or Escape is
                 pressed, or None to just close.
-            buttons: Whether to add the OK and Cancel buttons. False
-                leaves the dialog empty, for one with its own buttons.
+            ok: Whether to add the built-in OK button.
+            cancel: Whether to add the built-in Cancel button.
         """
 
         Screen.__init__(self, title)
@@ -85,8 +88,9 @@ class Dialog(FocusHints, Screen, AccessibleObject):
         self._landed_silently = False
         self.ok_button: Button | None = None
         self.cancel_button: Button | None = None
-        if buttons:
+        if ok:
             self.ok_button = self.add_child(Button("OK", on_ok, default=True))
+        if cancel:
             self.cancel_button = self.add_child(
                 Button("Cancel", on_cancel, cancel=True)
             )
@@ -345,9 +349,12 @@ class Dialog(FocusHints, Screen, AccessibleObject):
             The first matching button, or None.
         """
 
-        for control in self.controls:
-            if isinstance(control, Button) and (
-                (default and control.default) or (cancel and control.cancel)
-            ):
-                return control
+        # The game's own buttons come first, so the built-in OK and Cancel
+        # are only used when the game didn't add one of its own.
+        built_in = (self.ok_button, self.cancel_button)
+        buttons = [c for c in self.controls if isinstance(c, Button)]
+        buttons.sort(key=lambda button: button in built_in)
+        for button in buttons:
+            if (default and button.default) or (cancel and button.cancel):
+                return button
         return None

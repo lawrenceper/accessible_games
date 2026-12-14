@@ -153,6 +153,7 @@ def test_the_window_is_repainted_when_the_desktop_asks(app):
     assert app.running
 
 
+@pytest.mark.filterwarnings("ignore:.*MainMenu")
 def test_run_pushes_the_first_screen_and_shuts_down(app):
     class QuitAtOnce(Screen):
         def update(self, seconds):
@@ -182,6 +183,7 @@ class QuitsAtOnce(Screen):
         self.app.quit()
 
 
+@pytest.mark.filterwarnings("ignore:.*MainMenu")
 def test_run_plays_the_ready_chime_before_speaking():
     game = App("Chime Test", headless=True)
     game.run(QuitsAtOnce("Hello"))

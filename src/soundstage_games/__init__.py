@@ -21,6 +21,7 @@ from .dialog import Dialog
 from .footsteps import Footsteps, register_footsteps
 from .game_area import GameArea
 from .keys import KeyEvent
+from .main_menu import MainMenu
 from .mixer import Handle, Mixer
 from .number import Number
 from .positional import Listener, PositionalSound
@@ -47,6 +48,7 @@ __all__ = [
     "Handle",
     "KeyEvent",
     "Listener",
+    "MainMenu",
     "Menu",
     "MenuItem",
     "Mixer",

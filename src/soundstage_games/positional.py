@@ -24,7 +24,7 @@ compared with the listener, the same way your ears do it:
 
 Games don't work out pan numbers themselves. A GameArea has a listener
 and a play_at method, and moves every positional sound along each
-frame. The maths is borrowed from Lawrence's running game.
+frame. The maths is borrowed from the earlier running game.
 """
 
 from __future__ import annotations

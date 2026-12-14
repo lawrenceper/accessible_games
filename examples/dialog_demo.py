@@ -1,7 +1,7 @@
 """
 Dialog demo: every phase five control in one settings dialog.
 
-The main menu has Game options, Show settings and Quit. Game options
+The main menu has Game options, Show settings and the built-in Quit. Game options
 opens a dialog with a checkbox, a combo box, three sliders, a Test
 button and the OK and Cancel buttons every dialog has. OK keeps the
 changes, Cancel or Escape throws them away, and Test plays a sound at
@@ -37,7 +37,7 @@ from soundstage_games import (
     Checkbox,
     ComboBox,
     Dialog,
-    Menu,
+    MainMenu,
     MenuItem,
     Number,
     Slider,
@@ -149,21 +149,10 @@ def show_settings(item: MenuItem) -> None:
     )
 
 
-def quit_game(item: MenuItem) -> None:
-    """
-    Quit the demo.
 
-    Args:
-        item: The Quit menu item.
-    """
-
-    app.quit()
-
-
-main = Menu("Main")
+main = MainMenu()
 main.add_item("Game options", open_options, hint="Press Enter to open the dialog")
 main.add_item("Show settings", show_settings)
-main.add_item("Quit", quit_game)
 
 if __name__ == "__main__":
     app.run(main)

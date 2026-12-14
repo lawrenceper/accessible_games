@@ -2,7 +2,7 @@
 Settings: list, slider and true or false settings, and a holder that
 saves and loads them as JSON.
 
-This is Lawrence's first draft. It isn't wired into the App yet.
+This is a first draft. It isn't wired into the App yet.
 """
 
 import json

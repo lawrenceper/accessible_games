@@ -23,8 +23,8 @@ from soundstage_games.footstep_sounds import SURFACES
 
 app = App(
     "Footsteps demo",
-    artist="Lawrence",
-    copyright="2026 Lawrence",
+    artist="Soundstage Games",
+    copyright="2026 Soundstage Games contributors",
     license="MIT",
 )
 

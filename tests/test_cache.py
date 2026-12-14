@@ -44,7 +44,7 @@ def wave_of(game, name, variant=0):
 
 def test_file_names_are_safe():
     assert file_name("Sound Demo") == "sound-demo"
-    assert file_name("  Lawrence's Game! 2 ") == "lawrence-s-game-2"
+    assert file_name("  The Dragon's Game! 2 ") == "the-dragon-s-game-2"
     assert file_name("!!!") == "game"
 
 

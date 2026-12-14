@@ -6,7 +6,7 @@ Every sound is named footstep.{kind}.{surface}, like
 "footstep.walk.wood", "footstep.run.snow" or "footstep.land.metal".
 kind is walk, run or land (a jump landing, both feet at once).
 
-The first seven come from Lawrence's running game: gravel (the running
+The first seven come from the earlier running game: gravel (the running
 game's original path), rocks, wood, metal, tile, grass and concrete.
 The other eight are new: sand, snow, mud, water, carpet, leaves, dirt
 and ice.

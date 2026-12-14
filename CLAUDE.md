@@ -95,7 +95,9 @@ accessible_object.py: AccessibleObject and the object tree, plus MenuItem, Subme
 
 controls.py: Control, Button, Checkbox, ComboBox and Slider.
 
-dialog.py: Dialog.
+dialog.py: Dialog, with built-in OK and Cancel buttons that stay last.
+
+main_menu.py: MainMenu, the menu games start on, with built-in Learn game sounds and Quit kept last. App.run warns when a game starts on anything else.
 
 game_area.py: GameArea and its PauseMenu.
 

@@ -8,8 +8,7 @@ down cleanly. Nothing above this layer ever touches pygame.
 
 A whole game's startup can be this short:
 
-    app = App("Dice Game", artist="Lawrence", copyright="2026 Lawrence",
-              license="MIT")
+    app = App("Dice Game", artist="Soundstage Games", license="MIT")
     app.run(MainMenu())
 
 Headless mode, for tests: App(..., headless=True) uses SDL's dummy
@@ -30,6 +29,7 @@ from __future__ import annotations
 import os
 import sys
 import time
+import warnings
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -40,6 +40,7 @@ from .cache import SoundCache
 from .captions import Captions
 from .footsteps import register_footsteps
 from .keys import KeyEvent, KeyRepeat, translate
+from .main_menu import MainMenu
 from .mixer import CHANNELS, DEFAULT_SAMPLE_RATE, MONO_MODES, Mixer
 from .sounds import SoundRegistry
 from .speech import RecordingSpeaker, default_speaker
@@ -701,12 +702,20 @@ class App:
         """
         Start the game and keep it going until it quits. The ready chime
         plays first, then the first screen, if given, is pushed and
-        announced right away.
+        announced right away. Starting on anything but a MainMenu prints
+        a warning, since players expect every game to start on one.
 
         Args:
             first_screen: The screen to start on, or None.
         """
 
+        if first_screen is not None and not isinstance(first_screen, MainMenu):
+            warnings.warn(
+                f"{self.title} starts on a {type(first_screen).__name__}, not a "
+                "MainMenu. Starting on a MainMenu is recommended, so players "
+                "find Learn game sounds and Quit in the same place in every game.",
+                stacklevel=2,
+            )
         self.start()
         try:
             self.sounds.play(READY_SOUND)

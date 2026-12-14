@@ -98,4 +98,4 @@ class UISoundsScreen(Screen):
 
 
 if __name__ == "__main__":
-    App("UI Sounds Demo", artist="Lawrence").run(UISoundsScreen())
+    App("UI Sounds Demo", artist="Soundstage Games").run(UISoundsScreen())

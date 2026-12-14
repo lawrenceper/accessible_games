@@ -4,7 +4,7 @@ The built-in interface sounds: menus, dialogs, controls and typing.
 Every one is a recipe made with the Synth, so there are no audio files
 to ship. They're soft, short and easy to tell apart, and they share a
 family sound: a sine with a quiet octave on top, quickly fading, which
-is the menu blip from Lawrence's running and survival games.
+is the menu blip from the earlier running and survival games.
 
 The App registers them all as built-ins, so a game can replace any of
 them by registering its own sound under the same name.
@@ -46,7 +46,7 @@ SLIDER_LOW = 600.0
 # recipe below gives its level next to the others (a menu move at 0.3,
 # an error at 0.4), and this lifts the whole set together, so they stay
 # balanced with each other but can be heard over a screen reader.
-# Lawrence found them a little quiet at 1.0. 1.7 is about 4.6 decibels
+# They sounded a little quiet at 1.0. 1.7 is about 4.6 decibels
 # louder, and the loudest sound still peaks at 0.68, under full volume.
 LOUDNESS = 1.7
 

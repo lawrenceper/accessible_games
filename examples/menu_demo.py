@@ -1,8 +1,9 @@
 """
 Menu demo: a playable main menu built on Soundstage Games, with no pygame.
 
-The main menu has Start Game, an Options submenu, About and Quit. Start
-Game opens a tiny "game" screen that says so, and Escape comes back.
+The main menu has Start Game, an Options submenu, About, and the Quit
+item every MainMenu has built in. Start Game opens a tiny "game" screen
+that says so, and Escape comes back.
 
 Keys in any menu:
     Up and Down     move, wrapping from the bottom to the top
@@ -21,12 +22,12 @@ Run it:
     uv run python examples/menu_demo.py
 """
 
-from soundstage_games import App, Menu, MenuItem, Screen
+from soundstage_games import App, MainMenu, Menu, MenuItem, Screen
 
 app = App(
     "Menu demo",
-    artist="Lawrence",
-    copyright="2026 Lawrence",
+    artist="Soundstage Games",
+    copyright="2026 Soundstage Games contributors",
     license="MIT",
 )
 
@@ -61,16 +62,6 @@ def about(item: MenuItem) -> None:
     app.speaker.speak(f"{app.title}, by {app.artist}. Copyright {app.copyright}.")
 
 
-def quit_game(item: MenuItem) -> None:
-    """
-    Quit the demo.
-
-    Args:
-        item: The Quit menu item.
-    """
-
-    app.quit()
-
 
 def toggle_music(item: MenuItem) -> None:
     """
@@ -92,11 +83,10 @@ options.add_item(
 options.add_item("Difficulty", hint="Not built yet")
 options.add_item("Controls", hint="Not built yet")
 
-main = Menu("Main")
+main = MainMenu()
 main.add_item("Start game", start_game, hint="Press Enter to play")
 main.add_submenu("Options", options, hint="Press Enter or Right Arrow to open")
 main.add_item("About", about)
-main.add_item("Quit", quit_game)
 
 if __name__ == "__main__":
     app.run(main)

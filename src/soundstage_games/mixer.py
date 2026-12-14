@@ -78,7 +78,7 @@ DEFAULT_GLIDE = 0.1
 
 # How a sound behind the player is heard: the head shadows the high
 # frequencies, so everything above about this many hertz fades away.
-# From the running game, where it sounded right to Lawrence.
+# From the running game, where it sounded right by ear.
 MUFFLE_CUTOFF = 700
 
 # Mono assist's modes. "off" is stereo. The other two are how mono mode
