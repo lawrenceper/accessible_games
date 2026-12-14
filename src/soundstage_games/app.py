@@ -40,7 +40,7 @@ from .cache import SoundCache
 from .captions import Captions
 from .footsteps import register_footsteps
 from .keys import KeyEvent, KeyRepeat, translate
-from .mixer import CHANNELS, DEFAULT_SAMPLE_RATE, Mixer
+from .mixer import CHANNELS, DEFAULT_SAMPLE_RATE, MONO_MODES, Mixer
 from .sounds import SoundRegistry
 from .speech import RecordingSpeaker, default_speaker
 from .synth import Synth
@@ -55,6 +55,11 @@ WINDOW_SIZE = (800, 600)
 # Setting this environment variable to 1 turns the caption view on for
 # any game, without changing its code, like for a sighted helper.
 CAPTIONS_VARIABLE = "SOUNDSTAGE_CAPTIONS"
+
+# Setting this environment variable to even or depth turns on mono
+# assist's mono mixdown in that mode for any game, until the settings
+# menu has the mono assist setting.
+MONO_ASSIST_VARIABLE = "SOUNDSTAGE_MONO_ASSIST"
 
 # Played the moment a game has loaded, on every platform, so the player
 # knows it's running even before the first words are spoken.
@@ -245,6 +250,7 @@ class App:
         footsteps: bool | None = None,
         channels: int = CHANNELS,
         captions: bool | None = None,
+        mono_assist: str | None = None,
     ) -> None:
         """
         title, artist, copyright and license describe the game, which
@@ -271,6 +277,14 @@ class App:
         environment variable is 1. Captions are collected either way, in
         app.captions.
 
+        mono_assist is mono assist's mode: "off" for stereo, or "even" or
+        "depth" for sound that's the same in both ears (see MONO_MODES
+        in mixer.py and Design/mono_assist.md; the spoken callouts, sonar
+        and chimes come later). Left as None, it follows the
+        SOUNDSTAGE_MONO_ASSIST environment variable, and is off if that
+        isn't even or depth. Games and demos can change it later with
+        app.mixer.set_mono.
+
         Args:
             title: The game's name, also the window title.
             artist: Who made the game.
@@ -289,6 +303,8 @@ class App:
                 sounds use two each.
             captions: Whether to show the caption view, or None to
                 follow the SOUNDSTAGE_CAPTIONS environment variable.
+            mono_assist: "off", "even" or "depth", or None to follow
+                the SOUNDSTAGE_MONO_ASSIST environment variable.
         """
 
         self.title = title
@@ -311,6 +327,11 @@ class App:
         if speaker is not None:
             speaker.listeners.append(self.captions.add_speech)
         self.mixer = Mixer(sample_rate, channels)
+        if mono_assist is None:
+            mono_assist = os.environ.get(MONO_ASSIST_VARIABLE, "").strip().lower()
+            if mono_assist not in MONO_MODES:
+                mono_assist = "off"
+        self.mixer.set_mono(mono_assist, fade=0)
         self.synth = Synth(sample_rate)
         cache = None
         if cache_folder is not None or not headless:

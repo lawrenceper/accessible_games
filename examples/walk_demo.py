@@ -17,6 +17,7 @@ Keys in the field:
     Down Arrow      turn around
     C               say where you are
     F               say which way you face
+    M               switch mono assist between off, even and depth
     Escape          pause menu, and Escape again quits to the main menu
     Control         silences speech
 
@@ -51,6 +52,13 @@ app = App(
 
 FIELD_EDGE = 10
 COMPASS = {0: "north", 90: "east", 180: "south", 270: "west"}
+# What M steps through, to compare mono assist's modes by ear (see
+# MONO_MODES in mixer.py), and what it says for each.
+MONO_NAMES = {
+    "off": "Mono assist, off",
+    "even": "Mono assist, even",
+    "depth": "Mono assist, depth",
+}
 FIRE_SPOT = (5, 6)
 BIRD_SPOT = (-6, 7)
 STREAM_X = -9
@@ -229,6 +237,15 @@ class Field(GameArea):
             self.speak(self.where())
         elif event.key == "f":
             self.speak(f"Facing {COMPASS[round(self.listener.facing) % 360]}")
+        elif event.key == "m":
+            self.next_mixdown()
+
+    def next_mixdown(self) -> None:
+        """Switch to mono assist's next mode, fading into it, and say it."""
+        modes = list(MONO_NAMES)
+        mode = modes[(modes.index(app.mixer.mono_mode) + 1) % len(modes)]
+        app.mixer.set_mono(mode)
+        self.speak(MONO_NAMES[mode])
 
     def on_key_up(self, key: str) -> None:
         """

@@ -42,6 +42,16 @@ dull and a sound in front sounds bright (see positional.py).
 Buses can be paused and resumed, which is how a game's sounds go quiet
 while its pause menu is open.
 
+Mono mode is the mixdown half of mono assist, for players with
+hearing in one ear or a single speaker: every sound comes out the same
+in both ears. set_mono picks off, even or depth at any moment, and
+playing sounds fade into the new mode instead of jumping. Panning still
+runs as usual inside the Mixer, and only the last step, sending left
+and right levels to pygame, makes them equal. Sounds that are wide
+stereo on their own, with different noise in each ear, also get a
+folded copy made when they load, since equal levels alone wouldn't
+make them mono.
+
 Every play is logged by name in history, so headless tests can check
 which sounds played, the same way speaker.history holds what was said.
 If the computer has no working sound device, the Mixer goes quiet
@@ -70,6 +80,22 @@ DEFAULT_GLIDE = 0.1
 # frequencies, so everything above about this many hertz fades away.
 # From the running game, where it sounded right to Lawrence.
 MUFFLE_CUTOFF = 700
+
+# Mono assist's modes. "off" is stereo. The other two are how mono mode
+# shares a sound between the ears, named for what players hear. "even" keeps every sound at full loudness wherever it is, best
+# for hearing loss or one small speaker: both ears get the same total
+# loudness the sound had in stereo (an equal power mixdown). "depth"
+# makes sounds off to the side a little quieter, so players can hear
+# things move away from the middle: each ear gets the average of its
+# stereo left and right levels (an averaged mixdown, about 3 decibels
+# down at hard left or right). "even" comes right after "off" because it's
+# where a player turning mono assist on lands first, the safe choice for
+# players who could otherwise miss sounds.
+MONO_MODES = ("off", "even", "depth")
+# How long, in seconds, playing sounds take to fade into a new mono mode.
+MONO_FADE = 0.3
+# Equal power at the centre: each ear gets about 0.707 of the loudness.
+HALF_POWER = math.sqrt(0.5)
 
 # One take of a sound: a WAV path, or a NumPy array.
 SoundSource = str | Path | np.ndarray
@@ -165,6 +191,35 @@ def muffle(pcm: np.ndarray, sample_rate: int) -> np.ndarray:
     if dull_peak > 0:
         dull *= peak / dull_peak
     return to_stereo_int16(dull, sample_rate, sample_rate)
+
+
+def fold(pcm: np.ndarray) -> np.ndarray | None:
+    """
+    Make the mono copy of a wide stereo sound, for mono mode.
+
+    Both ears get the average of the left and right channels, scaled
+    back up so its loudest moment matches the original's. Averaging two
+    different noises makes them quieter, and a sound mostly in one ear
+    would come out at half volume, so without the rescale folded sounds
+    would seem further away. It can't clip, since its peak is the
+    original's.
+
+    Args:
+        pcm: The sound as a 16-bit stereo array.
+
+    Returns:
+        The folded sound, 16-bit stereo with both channels the same, or
+        None if both channels were already the same.
+    """
+
+    if np.array_equal(pcm[:, 0], pcm[:, 1]):
+        return None
+    wave = pcm.astype(np.float64) / 32768.0
+    middle = (wave[:, 0] + wave[:, 1]) / 2.0
+    peak, middle_peak = np.max(np.abs(wave)), np.max(np.abs(middle))
+    if middle_peak > 0:
+        middle *= peak / middle_peak
+    return to_stereo_int16(middle, 1, 1)
 
 
 def resample(wave: np.ndarray, source_rate: int, target_rate: int) -> np.ndarray:
@@ -270,6 +325,8 @@ class Handle:
         loop: bool,
         channel: pygame.mixer.Channel | None,
         sound: pygame.mixer.Sound | None,
+        variant: int = 0,
+        muffled: bool = False,
     ) -> None:
         """
         Make a handle. Mixer.play does this; games never need to.
@@ -283,12 +340,16 @@ class Handle:
             loop: Whether it loops.
             channel: The pygame channel playing it, or None.
             sound: The pygame sound playing, or None.
+            variant: Which take is playing, counting from 0.
+            muffled: Whether it's the muffled copy.
         """
 
         self._mixer = mixer
         self.name = name
         self.bus = bus
         self.loop = loop
+        self.variant = variant
+        self.muffled = muffled
         # A new sound starts right where it was asked to, with no glide.
         self._volume = Glide(max(0.0, min(1.0, volume)))
         self._pan = Glide(max(-1.0, min(1.0, pan)))
@@ -393,6 +454,43 @@ class Handle:
         except pygame.error:
             pass
 
+    def _swap_copy(self, fade: float) -> None:
+        """
+        Switch a looping sound to its stereo or folded copy after mono
+        mode changes, so a wide loop like wind changes straight away
+        instead of the next time it starts.
+
+        The new copy starts its loop on a fresh channel, fading in while
+        the old one fades out, so the swap is a smooth crossfade instead
+        of a cut. If no channel is free, or the sound is paused (so
+        nothing would be heard anyway), it starts over on its own
+        channel instead.
+
+        Args:
+            fade: Seconds to crossfade over.
+        """
+
+        if not self.loop or not self.is_playing:
+            return
+        sound = self._mixer._pick(self.name, self.variant, self.muffled)
+        if sound is self._sound:
+            return
+        fade_ms = int(fade * 1000)
+        try:
+            channel = None
+            if not self.paused and fade_ms > 0:
+                channel = sound.play(loops=-1, fade_ms=fade_ms)
+            if channel is None or channel is self._channel:
+                self._channel.play(sound, loops=-1)
+                if self.paused:
+                    self._channel.pause()
+            else:
+                self._channel.fadeout(fade_ms)
+                self._channel = channel
+        except pygame.error:
+            return
+        self._sound = sound
+
     def _step(self, seconds: float) -> None:
         """
         Move this sound's glides along by one frame. Mixer.update calls it.
@@ -410,7 +508,19 @@ class Handle:
         # levels here, so a sound crossing the middle keeps equal power
         # the whole way instead of dipping.
         loudness = self._volume.value * self._mixer._bus_volumes[self.bus].value
-        self.levels = pan_volumes(self._pan.value, loudness)
+        left, right = pan_volumes(self._pan.value, loudness)
+        # Each mode's share of the mix, which slides between modes, so
+        # switching fades instead of jumping. Usually one share is 1 and
+        # the others 0.
+        even = self._mixer._mono_shares["even"].value
+        depth = self._mixer._mono_shares["depth"].value
+        stereo = max(0.0, 1.0 - even - depth)
+        even_level = loudness * HALF_POWER
+        depth_level = (left + right) / 2.0
+        self.levels = (
+            left * stereo + even_level * even + depth_level * depth,
+            right * stereo + even_level * even + depth_level * depth,
+        )
         if not self.is_playing:
             return
         try:
@@ -442,6 +552,13 @@ class Mixer:
         # Names loaded with muffle=True, and their muffled copies.
         self._muffle_names: set[str] = set()
         self._muffled: dict[str, list[pygame.mixer.Sound]] = {}
+        # Folded copies for mono mode, by (name, muffled), one for each
+        # variant, or None for a variant that's already the same in both
+        # ears and can play as it is.
+        self._folded: dict[tuple[str, bool], list[pygame.mixer.Sound | None]] = {}
+        self.mono_mode = "off"
+        # How much of the mix each mono mode has (stereo gets the rest).
+        self._mono_shares = {"even": Glide(0.0), "depth": Glide(0.0)}
         self._bus_volumes = {bus: Glide(1.0) for bus in BUSES}
         self._handles: list[Handle] = []
 
@@ -473,6 +590,7 @@ class Mixer:
         self.enabled = False
         self._sounds.clear()
         self._muffled.clear()
+        self._folded.clear()
         self._handles.clear()
 
     # ---------- loading ----------
@@ -574,6 +692,54 @@ class Mixer:
                 )
                 for sound in self._sounds[name]
             ]
+        self._folded[(name, False)] = self._fold_all(self._sounds[name])
+        if name in self._muffled:
+            self._folded[(name, True)] = self._fold_all(self._muffled[name])
+
+    def _fold_all(
+        self, sounds: list[pygame.mixer.Sound]
+    ) -> list[pygame.mixer.Sound | None]:
+        """
+        Make the folded copy of each variant, for mono mode.
+
+        Args:
+            sounds: The variants, as pygame sounds.
+
+        Returns:
+            A folded pygame sound for each wide variant, or None for one
+            that's already the same in both ears.
+        """
+
+        folded = []
+        for sound in sounds:
+            pcm = fold(pygame.sndarray.array(sound))
+            folded.append(None if pcm is None else pygame.sndarray.make_sound(pcm))
+        return folded
+
+    def _pick(
+        self, name: str, variant: int, muffled: bool
+    ) -> pygame.mixer.Sound | None:
+        """
+        Find the pygame sound to play: the folded copy in mono mode when
+        the sound has one, otherwise the sound as it was loaded.
+
+        Args:
+            name: The sound's name.
+            variant: Which take, counting from 0.
+            muffled: Whether to use the muffled copy.
+
+        Returns:
+            The pygame sound, or None if it isn't ready (no sound device).
+        """
+
+        sounds = self._muffled if muffled else self._sounds
+        if name not in sounds:
+            return None
+        if self.mono_mode != "off":
+            folded = self._folded.get((name, muffled))
+            if folded is not None and folded[variant] is not None:
+                return folded[variant]
+        return sounds[name][variant]
 
     def _make_sound(self, source: SoundSource, sample_rate: int) -> pygame.mixer.Sound:
         """
@@ -591,6 +757,34 @@ class Mixer:
             return pygame.mixer.Sound(str(source))
         pcm = to_stereo_int16(source, sample_rate, self.sample_rate)
         return pygame.sndarray.make_sound(pcm)
+
+    # ---------- mono mode ----------
+
+    def set_mono(self, mode: str, fade: float = MONO_FADE) -> None:
+        """
+        Pick mono assist's mode: "off" for stereo, or "even" or "depth"
+        (see MONO_MODES), changing sounds already playing too.
+
+        Playing sounds fade into the new mode over fade seconds, and
+        looping wide sounds crossfade to their stereo or folded copy. A
+        short wide sound already playing finishes as it started.
+
+        Args:
+            mode: "off", "even" or "depth".
+            fade: Seconds to fade over. 0 switches at once.
+
+        Raises:
+            ValueError: For an unknown mode.
+        """
+
+        if mode not in MONO_MODES:
+            raise ValueError(f"unknown mono mode {mode!r}, use one of {MONO_MODES}")
+        self.mono_mode = mode
+        for name, share in self._mono_shares.items():
+            share.set(1.0 if name == mode else 0.0, fade)
+        for handle in self._playing_handles():
+            handle._swap_copy(fade)
+            handle._apply()
 
     # ---------- buses ----------
 
@@ -684,6 +878,8 @@ class Mixer:
 
         for glide in self._bus_volumes.values():
             glide.step(seconds)
+        for share in self._mono_shares.values():
+            share.step(seconds)
         self._handles = self._playing_handles()
         for handle in self._handles:
             handle._step(seconds)
@@ -748,10 +944,7 @@ class Mixer:
             self.history.append(name)
             del self.history[:-HISTORY_LIMIT]
 
-        sounds = self._muffled if muffled else self._sounds
-        sound = None
-        if name in sounds:
-            sound = sounds[name][variant]
+        sound = self._pick(name, variant, muffled)
         channel = None
         if self.enabled and sound is not None:
             try:
@@ -761,7 +954,9 @@ class Mixer:
             except pygame.error:
                 channel = None
 
-        handle = Handle(self, name, bus, volume, pan, loop, channel, sound)
+        handle = Handle(
+            self, name, bus, volume, pan, loop, channel, sound, variant, muffled
+        )
         self._handles = self._playing_handles()
         if handle.is_playing:
             self._handles.append(handle)

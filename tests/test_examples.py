@@ -54,6 +54,15 @@ def test_walk_demo_walks_to_the_edge(load_example):
     assert app.speaker.last == "ten north"
     app.press("right")
     assert app.speaker.last == "east"
+    app.press("m")
+    assert app.speaker.last == "Mono assist, even"
+    assert app.mixer.mono_mode == "even"
+    app.press("m")
+    assert app.speaker.last == "Mono assist, depth"
+    assert app.mixer.mono_mode == "depth"
+    app.press("m")
+    assert app.speaker.last == "Mono assist, off"
+    assert app.mixer.mono_mode == "off"
     app.press("escape")
     app.press("escape")
     assert app.top is demo.main

@@ -2,7 +2,7 @@
 
 Design for the MONO assist feature in Soundstage Games. It's in its own file because the main design document never said how MONO assist should work. Link to it from design.md.
 
-Status: draft, written December 13, 2026.
+Status: draft, written December 13, 2026. The mono mixdown is built; the callouts, sonar, chimes, F2 readout and settings aren't yet.
 
 ## Who it's for
 
@@ -12,11 +12,13 @@ Both groups need the same fix. Sounds must stay audible no matter where they're 
 
 ## Turning it on
 
-MONO assist is one toggle in the Soundstage (framework) settings menu, which opens with Command or Control plus Comma. Like every other Soundstage setting, it's saved in the single settings.json file, so every Soundstage game picks it up automatically. Games don't get their own MONO assist switch.
+MONO assist is one setting in the Soundstage (framework) settings menu, which opens with Command or Control plus Comma. Like every other Soundstage setting, it's saved in the single settings.json file, so every Soundstage game picks it up automatically. Games don't get their own MONO assist setting.
+
+Decided December 13, 2026: it's a single setting with three values, off, even and depth, instead of a toggle plus a separate style setting. That's one control to find, it fits a combo box (Left and Right, or Up and Down, step through the values), and there are no two settings that depend on each other. Even and depth both turn on everything below; they differ only in the mixdown (see Mixdown styles). Even comes right after off, so it's where a player turning MONO assist on lands first.
 
 ```json
 {
-  "mono_assist": false
+  "mono_assist": "off"
 }
 ```
 
@@ -27,6 +29,18 @@ Four things happen together.
 ### 1. Mono mixdown
 
 The final output is mixed down to mono, so both channels carry the same signal. Nothing can vanish into a deaf ear or a broken speaker. Panning and pan gliding still run as normal inside the mixer, and the mixdown happens at the very end. That keeps the rest of the audio code unchanged, and lets turning MONO assist off restore normal stereo straight away.
+
+Switching modes fades (decided December 13, 2026): changing between off, even and depth slides every playing sound into the new mix over about 0.3 seconds instead of jumping, and looping sounds that are wide stereo on their own crossfade between their stereo and mono copies instead of cutting and starting over.
+
+### Mixdown styles: even and depth
+
+Decided December 13, 2026, after comparing both by ear. Mono assist has two mixdown styles, and both are kept because they serve different players. They're named for what the player hears, not the math, so nobody needs to know audio engineering to choose.
+
+Even keeps every sound at full loudness wherever it is. It's the first mode after off, because it's the safe choice for players with hearing loss or a single small speaker, who could otherwise miss sounds. Its hint: "Every sound stays at full loudness wherever it is. Best for hearing loss or a single small speaker. For audio engineers, this is an equal power mixdown."
+
+Depth makes sounds off to the side a little quieter, which leaves some of the stereo picture behind, so the player can hear when something moves. Its hint: "Sounds off to the side get a little quieter, so you can hear when something moves away from the middle. For audio engineers, this is an averaged mixdown, about 3 decibels down at hard left or right."
+
+The walk demo's M key steps through off, even and depth to compare them.
 
 ### 2. Spoken direction announcements
 
@@ -126,8 +140,8 @@ Each game decides what slow, medium and fast actually mean in time to contact, b
 
 When a game creates a sound source, it can give the source two extra values. The first is a short spoken name, like "monster", "obstacle" or "power-up". The second is a priority from 1 to 5.
 
-A source with a name takes part in MONO assist announcements and sonar. A source without a name, like ambience, music or footsteps, is simply mixed down to mono and never announced. Games don't need any special code paths for MONO assist. They describe their sources once, and Soundstage handles the rest whenever the player has the toggle on.
+A source with a name takes part in MONO assist announcements and sonar. A source without a name, like ambience, music or footsteps, is simply mixed down to mono and never announced. Games don't need any special code paths for MONO assist. They describe their sources once, and Soundstage handles the rest whenever the player has MONO assist set to even or depth.
 
 ## Open questions
 
-1. Mixdown level: summing left and right can clip, so we need to choose between averaging the channels and a constant-power mixdown. Listen to both before deciding.
+1. Mixdown level: summing left and right can clip, so we need to choose between averaging the channels and a constant-power mixdown. Decided December 13, 2026: keep both, as two styles players choose between (see Mixdown styles above). Sounds that are wide stereo on their own are folded to one channel and scaled back to their original peak, so neither style can clip.
