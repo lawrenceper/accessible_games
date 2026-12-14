@@ -190,6 +190,13 @@ class Speaker:
         self.current = None
         self._stop()
 
+    def clear_waiting(self) -> None:
+        """
+        Forget every waiting message, but let the current sentence
+        finish, like when bigger news is about to make the rest stale.
+        """
+        self.waiting.clear()
+
     def set_muted(self, muted: bool) -> None:
         """
         Turn speech off or on. Muting also silences current speech.
@@ -260,7 +267,7 @@ class Speaker:
 
     def _feed(self) -> None:
         """Hand the backend the next message, if it has finished talking."""
-        if self.current is not None and self.is_speaking:
+        if self.is_speaking:
             return
         self.current = None
         # A message whose text turns out empty is skipped, so keep going

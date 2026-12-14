@@ -254,6 +254,18 @@ def test_silence_forgets_everything_waiting():
     assert speaker.current is None
 
 
+def test_clear_waiting_lets_the_current_line_finish():
+    speaker = talking_speaker()
+    speaker.speak("One")
+    speaker.speak("Two", interrupt=False)
+    silences = speaker.silence_count
+    speaker.clear_waiting()
+    assert speaker.speaking
+    assert speaker.silence_count == silences
+    speaker.finish()
+    assert speaker.history == ["One"]
+
+
 def test_muted_lines_still_reach_history_in_order():
     speaker = talking_speaker()
     speaker.set_muted(True)

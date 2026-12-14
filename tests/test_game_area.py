@@ -195,6 +195,41 @@ def test_quitting_stops_the_games_sounds_and_footsteps(app, area):
     assert not steps.moving
 
 
+def test_quitting_stops_sounds_the_game_played_on_its_own(app, area):
+    engine = app.sounds.play("drip", loop=True)
+    app.press("escape")
+    assert engine.paused
+    app.press("escape")
+    assert not engine.is_playing
+
+
+def test_choosing_quit_stops_sounds_the_game_played_on_its_own(app, area):
+    engine = app.sounds.play("drip", loop=True)
+    app.press("escape")
+    app.press("end")
+    app.press("enter")
+    assert app.top.title == "Main"
+    assert not engine.is_playing
+
+
+def test_resume_carries_on_sounds_the_game_played_on_its_own(app, area):
+    engine = app.sounds.play("drip", loop=True)
+    app.press("escape")
+    app.press("enter")
+    assert engine.is_playing
+    assert not engine.paused
+    engine.stop()
+
+
+def test_a_ui_sound_is_never_paused_or_stopped_by_the_game(app, area):
+    chime = app.sounds.play("ui.menu.move", loop=True)
+    app.press("escape")
+    app.press("escape")
+    assert chime.is_playing
+    assert not chime.paused
+    chime.stop()
+
+
 def test_positional_sounds_follow_the_listener(app, area):
     sound = area.play_at("drip", 0, 5, loop=True)
     area.listener.turn(90)

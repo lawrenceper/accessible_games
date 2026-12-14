@@ -823,7 +823,7 @@ class Mixer:
             if handle.bus == bus:
                 handle._apply()
 
-    def pause_buses(self, buses: tuple[str, ...]) -> None:
+    def pause_buses(self, buses: tuple[str, ...]) -> list[Handle]:
         """
         Pause every sound playing on these buses, so they carry on from
         the same spot after resume_buses. A GameArea pauses the effects,
@@ -831,11 +831,18 @@ class Mixer:
 
         Args:
             buses: The names of the buses to pause.
+
+        Returns:
+            The handles this paused, so whoever paused them can resume
+            or stop exactly those later.
         """
 
+        paused = []
         for handle in self._playing_handles():
-            if handle.bus in buses:
+            if handle.bus in buses and not handle.paused:
                 handle.pause()
+                paused.append(handle)
+        return paused
 
     def resume_buses(self, buses: tuple[str, ...]) -> None:
         """

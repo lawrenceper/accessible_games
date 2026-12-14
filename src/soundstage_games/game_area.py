@@ -167,6 +167,7 @@ class GameArea(Screen):
         self._pause_items: list[MenuItem] = []
         self._positional: list[PositionalSound] = []
         self._handles: list[Handle] = []
+        self._paused_handles: list[Handle] = []
         self._footsteps: list[Footsteps] = []
         # Keys the game heard go down and hasn't yet heard come up.
         self._keys_down: set[str] = set()
@@ -420,19 +421,26 @@ class GameArea(Screen):
     def on_covered(self) -> None:
         """Something opened on top, so pause the game's sounds."""
         self.paused = True
-        self.app.mixer.pause_buses(GAME_BUSES)
+        self._paused_handles += self.app.mixer.pause_buses(GAME_BUSES)
 
     def on_uncovered(self) -> None:
         """Back on top, so carry on the game's sounds, and tell the game
         about any held keys that came up while it was paused."""
         self.paused = False
-        self.app.mixer.resume_buses(GAME_BUSES)
+        for handle in self._paused_handles:
+            handle.resume()
+        self._paused_handles.clear()
         for key in sorted(self._keys_down - self.app.held_keys):
             self._keys_down.discard(key)
             self.on_key_up(key)
 
     def on_popped(self) -> None:
-        """The game closed, so stop its sounds, footsteps and timers."""
+        """
+        The game closed, so stop its sounds, footsteps and timers. Sounds
+        paused by the pause menu are stopped too, never resumed, even
+        ones the game played straight through the mixer, like a looping
+        engine, so quitting can't bring them back.
+        """
         self.paused = False
         self._keys_down.clear()
         self.timers.cancel_all()
@@ -442,6 +450,8 @@ class GameArea(Screen):
             sound.stop()
         for handle in self._handles:
             handle.stop()
+        for handle in self._paused_handles:
+            handle.stop()
         self._positional.clear()
         self._handles.clear()
-        self.app.mixer.resume_buses(GAME_BUSES)
+        self._paused_handles.clear()
