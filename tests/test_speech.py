@@ -164,13 +164,26 @@ def test_silence_stops_speaking_right_away():
     assert engine.calls[-1] == ("stop",)
 
 
-def test_queued_speech_extends_the_estimate():
+def test_queued_speech_waits_for_pyttsx3_to_finish():
     speaker, engine, _ = make_speaker()
     speaker.speak("One two three four five six")
-    first_deadline = speaker._deadline
     speaker.speak("Seven eight", interrupt=False)
-    assert speaker._deadline > first_deadline
+    assert engine.said() == ["One two three four five six"]
+    engine.busy = True
+    speaker.update()
+    assert engine.said() == ["One two three four five six"]
+    engine.busy = False
+    speaker.update()
     assert engine.said() == ["One two three four five six", "Seven eight"]
+
+
+def test_queued_speech_goes_on_when_the_estimate_runs_out():
+    speaker, engine, clock = make_speaker()
+    speaker.speak("Hello")
+    speaker.speak("Again", interrupt=False)
+    clock.now += 60
+    speaker.update()
+    assert engine.said() == ["Hello", "Again"]
 
 
 def test_engine_errors_never_crash():
@@ -311,6 +324,9 @@ def test_dispatcher_queues_without_cancelling():
     speaker, server, _ = make_dispatcher()
     speaker.speak("One")
     speaker.speak("Two", interrupt=False)
+    assert server.spoken() == ["One"]
+    server.end(1)
+    speaker.update()
     assert server.commands.count("CANCEL self") == 1
     assert server.spoken() == ["One", "Two"]
 
@@ -331,10 +347,11 @@ def test_dispatcher_waits_for_every_queued_message():
     speaker.speak("One")
     speaker.speak("Two", interrupt=False)
     server.end(1)
-    speaker.pump()
+    speaker.update()
     assert speaker.is_speaking
+    assert server.spoken() == ["One", "Two"]
     server.end(2)
-    speaker.pump()
+    speaker.update()
     assert not speaker.is_speaking
 
 
@@ -342,7 +359,7 @@ def test_dispatcher_handles_events_arriving_mid_command():
     speaker, server, _ = make_dispatcher()
     speaker.speak("One")
     server.end(1)  # arrives before the reply to the next command
-    speaker.speak("Two", interrupt=False)
+    speaker.speak("Two")
     assert server.spoken() == ["One", "Two"]
     assert speaker._active == {"2"}
 

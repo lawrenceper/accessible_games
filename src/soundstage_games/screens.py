@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from .speech import NORMAL, SpeechText
+
 if TYPE_CHECKING:
     from .app import App
     from .keys import KeyEvent
@@ -76,9 +78,35 @@ class Screen:
 
         return ""
 
-    def speak(self, text: str, interrupt: bool = True) -> None:
-        """A shortcut for speaking through the app's Speaker."""
-        self.app.speaker.speak(text, interrupt)
+    def speak(
+        self,
+        text: SpeechText,
+        interrupt: bool = True,
+        key: str | None = None,
+        priority: int = NORMAL,
+        replace: bool = False,
+        max_age: float | None = None,
+    ) -> None:
+        """
+        A shortcut for speaking through the app's Speaker (see
+        Speaker.speak for what each argument does).
+
+        Args:
+            text: What to say, or a function that returns it.
+            interrupt: Whether to stop current speech and the line first.
+            key: What the message is about, or None.
+            priority: LOW, NORMAL, HIGH or URGENT.
+            replace: Whether to cut off speech with the same key.
+            max_age: Seconds it may wait before it's dropped, or None.
+        """
+        self.app.speaker.speak(
+            text,
+            interrupt,
+            key=key,
+            priority=priority,
+            replace=replace,
+            max_age=max_age,
+        )
 
     def announce(self, prefix: str = "") -> None:
         """

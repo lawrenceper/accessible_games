@@ -116,6 +116,20 @@ Things to verify early in phase one: that the pump works on every platform we ca
 
 Every speak call takes the text plus an interrupt flag. Interrupt true means stop whatever is talking and say this now, which is the default for focus changes. Interrupt false means queue it after the current speech, useful for things like game events.
 
+Keyed and prioritized speech (decided December 13, 2026, borrowed from the running game's speech queue): the Speaker keeps its own line of waiting messages and hands the speech engine one at a time, starting the next when the Speaker says the last one finished. A queued message can also carry these, and every one is optional:
+
+A key names what the message is about, like "speed" or "energy". A new message replaces any waiting message with the same key, so holding a key never stacks up "speed 3, speed 4, speed 5".
+
+A priority says how urgent it is. Priorities are named levels: LOW, NORMAL (the default), HIGH and URGENT. Mono assist callouts sit in their own band above all of them, ordered among themselves by their 1 to 5 source priority. Waiting messages are spoken highest priority first, oldest first within a priority. One rule applies to all speech: a new message with a higher priority than the sentence being spoken cuts it off right away, and one with the same or lower priority waits its turn.
+
+replace=True lets a message cut off the sentence being spoken when that sentence has the same key, because it's a fresher answer about the same thing, like pressing a status key twice.
+
+max_age drops a message that waited too long, since "Speed 12" that waited four seconds is probably wrong by now.
+
+The text can also be a function, called at the moment of speaking, so "Energy 63 percent" is always the current number rather than the number when the key was pressed.
+
+Interrupt true still stops everything, the current sentence and every waiting message, and says the new one now. Control does the same. Lines reach the history and the caption view when they're actually spoken (or would be, while muted), so a message that was replaced or went stale never shows up. Mono assist keeps its own waiting callouts, since it gathers them during its cooldown anyway, which is how Control can stop a callout without clearing mono assist's line.
+
 The Speaker interface means we can later add other backends without changing any game code: the macOS say command, a direct VoiceOver or NVDA output library, or a silent test speaker that records text into a list.
 
 Player settings: speech rate, volume, voice, a verbosity level (for example, whether to say "button" after every button name), the hint delay, and whether speech is muted.

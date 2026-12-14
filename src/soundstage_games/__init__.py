@@ -25,9 +25,14 @@ from .positional import Listener, PositionalSound
 from .screens import Screen
 from .sound_tutorial import SoundTutorial
 from .sounds import SoundRegistry
+from .speech import HIGH, LOW, NORMAL, URGENT, Speaker
 from .synth import Synth
 
 __all__ = [
+    "HIGH",
+    "LOW",
+    "NORMAL",
+    "URGENT",
     "AccessibleObject",
     "App",
     "Footsteps",
@@ -43,6 +48,7 @@ __all__ = [
     "Screen",
     "SoundRegistry",
     "SoundTutorial",
+    "Speaker",
     "Submenu",
     "Synth",
     "Timer",

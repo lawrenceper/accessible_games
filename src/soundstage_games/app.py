@@ -472,9 +472,9 @@ class App:
         Check whether speech is still going.
 
         Returns:
-            True while the Speaker is talking.
+            True while the Speaker is talking or has messages waiting.
         """
-        return self.speaker.is_speaking
+        return self.speaker.busy
 
     # ---------- speech ----------
 
@@ -683,7 +683,7 @@ class App:
         for repeat in self.key_repeat.update(seconds):
             self.handle_key(repeat)
 
-        self.speaker.pump()
+        self.speaker.update()
         self.mixer.update(seconds)
         self.update_timers(seconds)
         if self.top is not None:

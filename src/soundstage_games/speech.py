@@ -26,9 +26,17 @@ default_speaker() picks the right one for the computer the game runs on.
 
 Every Speaker keeps a history of spoken lines, even while muted. The
 caption view and tests both read from it.
+
+Every Speaker also keeps a line of waiting messages, so game events can
+be queued with a key (a newer message about the same thing replaces a
+waiting one), a priority (LOW, NORMAL, HIGH or URGENT: higher goes
+first, and cuts off lower speech that's talking), replace (cut off
+speech with the same key) and a max age (drop it if it waited too
+long). The line hands the backend one message at a time.
 """
 
 import contextlib
+import itertools
 import os
 import shutil
 import socket
@@ -36,6 +44,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 # How many spoken lines to remember. Plenty for the caption view and
@@ -43,54 +52,142 @@ from typing import Any
 HISTORY_LIMIT = 200
 
 
+# How urgent a message is. Waiting messages are spoken highest first,
+# and a message with a higher priority than the sentence being spoken
+# cuts it off. Mono assist callouts will sit above all of these.
+LOW = 0
+NORMAL = 1
+HIGH = 2
+URGENT = 3
+
+# What a message can say: text (or anything that turns into text, like a
+# Number), or a function that returns it at the moment of speaking.
+SpeechText = object | Callable[[], object]
+
+
+@dataclass
+class Message:
+    """
+    One message waiting to be spoken, or being spoken now.
+
+    Args:
+        text: What to say, or a function that returns it.
+        key: What it's about, like "speed", or None.
+        priority: How urgent it is, like NORMAL.
+        created: When it was asked for, in seconds.
+        max_age: Seconds it may wait before it's dropped, or None.
+        order: A counter, so older messages go first within a priority.
+    """
+
+    text: SpeechText
+    key: str | None
+    priority: int
+    created: float
+    max_age: float | None
+    order: int
+
+    def is_stale(self, now: float) -> bool:
+        """
+        Check whether this message waited too long to be worth saying.
+
+        Args:
+            now: The time now, in seconds.
+
+        Returns:
+            True if it has a max_age and waited longer than that.
+        """
+
+        return self.max_age is not None and now - self.created > self.max_age
+
+
 class Speaker:
     """
     The base class every speech backend builds on.
 
     It handles the parts that are the same for every backend: skipping
-    empty text, muting, interrupting, and keeping the history. A
-    backend only fills in the four small methods at the bottom.
+    empty text, muting, interrupting, keeping the history, and the line
+    of waiting messages, with keys, priorities and max ages. A backend
+    only fills in the small methods at the bottom.
+
+    The line works like a polite meeting host: only one message is
+    handed to the backend at a time, and the next waits until the
+    backend says the last one finished. Meanwhile the host can tidy the
+    line, dropping a waiting message when a fresher one about the same
+    thing arrives, letting urgent news go first, and throwing out news
+    that went stale. update() checks the line once a frame.
     """
 
     def __init__(self) -> None:
-        """Start unmuted, with an empty history and no listeners."""
+        """Start unmuted, with an empty history, line and listeners."""
         self.history: list[str] = []
         self.muted = False
         # Functions told about every line, even while muted. The App
         # adds the caption view here.
         self.listeners: list[Callable[[str], None]] = []
+        self.waiting: list[Message] = []
+        # The message being spoken now, or None.
+        self.current: Message | None = None
+        self._clock: Callable[[], float] = time.monotonic
+        self._order = itertools.count()
 
-    def speak(self, text: object, interrupt: bool = True) -> None:
+    def speak(
+        self,
+        text: SpeechText,
+        interrupt: bool = True,
+        key: str | None = None,
+        priority: int = NORMAL,
+        replace: bool = False,
+        max_age: float | None = None,
+    ) -> None:
         """
         Say some text.
 
-        interrupt=True (the default) stops whatever is talking and says
-        this right away, which is what focus changes want. False queues
-        it after the current speech, which suits game events.
+        interrupt=True (the default) stops whatever is talking, forgets
+        everything waiting, and says this right away, which is what
+        focus changes want. False puts it in line after the current
+        speech, which suits game events, and that's when the other
+        arguments matter.
 
         Args:
             text: What to say. Anything that isn't text, like a Number,
-                is turned into text first. Empty text is skipped.
-            interrupt: Whether to stop current speech first.
+                is turned into text first. A function is called at the
+                moment of speaking, so a number is always up to date.
+                Empty text is skipped.
+            interrupt: Whether to stop current speech and the line first.
+            key: What the message is about, like "speed". A new message
+                replaces any waiting one with the same key.
+            priority: How urgent it is: LOW, NORMAL, HIGH or URGENT. It
+                goes ahead of lower ones waiting, and cuts off the
+                sentence being spoken if that one is lower.
+            replace: Whether to cut off the sentence being spoken when
+                it has the same key, since this is fresher news.
+            max_age: Seconds it may wait before it's dropped as stale,
+                or None to wait as long as it takes.
         """
 
-        text = str(text).strip()
-        if not text:
-            return
+        if not callable(text):
+            text = str(text).strip()
+            if not text:
+                return
 
-        self.history.append(text)
-        del self.history[:-HISTORY_LIMIT]
-        for listener in self.listeners:
-            listener(text)
-
-        if self.muted:
-            return
         if interrupt:
             self.silence()
-        self._say(text)
+        else:
+            if key is not None:
+                self.waiting = [m for m in self.waiting if m.key != key]
+            if self._should_cut_off(key, priority, replace):
+                self._stop()
+                self.current = None
+
+        self.waiting.append(
+            Message(text, key, priority, self._clock(), max_age, next(self._order))
+        )
+        self._feed()
 
     def silence(self) -> None:
-        """Stop talking right now and forget anything queued."""
+        """Stop talking right now and forget everything waiting."""
+        self.waiting.clear()
+        self.current = None
         self._stop()
 
     def set_muted(self, muted: bool) -> None:
@@ -104,10 +201,108 @@ class Speaker:
         if muted:
             self.silence()
 
+    def update(self) -> None:
+        """
+        Let the backend do its work, then start the next waiting message
+        if speech has finished. The App calls this once a frame.
+        """
+
+        self.pump()
+        self._feed()
+
+    @property
+    def busy(self) -> bool:
+        """True while speech is going or messages are still waiting."""
+        return self.is_speaking or bool(self.waiting)
+
     @property
     def last(self) -> str | None:
         """The most recent line spoken, or None."""
         return self.history[-1] if self.history else None
+
+    # ---------- the line ----------
+
+    def _should_cut_off(self, key: str | None, priority: int, replace: bool) -> bool:
+        """
+        Check whether a new message should cut off the one being spoken.
+
+        Args:
+            key: The new message's key.
+            priority: The new message's priority.
+            replace: Whether it replaces speech with the same key.
+
+        Returns:
+            True if the current sentence should stop.
+        """
+
+        if self.current is None or not self.is_speaking:
+            return False
+        if priority > self.current.priority:
+            return True
+        return replace and key is not None and key == self.current.key
+
+    def _next_message(self) -> Message | None:
+        """
+        Take the next message to speak out of the line, highest priority
+        first and oldest first within a priority, dropping stale ones.
+
+        Returns:
+            The message, or None if nothing is waiting.
+        """
+
+        now = self._clock()
+        self.waiting = [m for m in self.waiting if not m.is_stale(now)]
+        if not self.waiting:
+            return None
+        best = max(self.waiting, key=lambda m: (m.priority, -m.order))
+        self.waiting.remove(best)
+        return best
+
+    def _feed(self) -> None:
+        """Hand the backend the next message, if it has finished talking."""
+        if self.current is not None and self.is_speaking:
+            return
+        self.current = None
+        # A message whose text turns out empty is skipped, so keep going
+        # until one is really said or the line is empty.
+        while (message := self._next_message()) is not None:
+            text = self._resolve(message)
+            if not text:
+                continue
+            self.history.append(text)
+            del self.history[:-HISTORY_LIMIT]
+            for listener in self.listeners:
+                listener(text)
+            if self.muted:
+                continue
+            self.current = message
+            self._say(text)
+            if self.is_speaking:
+                return
+            # A backend that finished at once (or can't talk) leaves
+            # nothing to wait for, so carry on down the line.
+            self.current = None
+
+    def _resolve(self, message: Message) -> str:
+        """
+        Get a message's text, calling it first if it's a function.
+
+        Args:
+            message: The message.
+
+        Returns:
+            Its text, stripped, or "" if it was empty or the function
+            failed.
+        """
+
+        text = message.text
+        if callable(text):
+            try:
+                text = text()
+            except Exception as error:  # noqa: BLE001 - speech must never crash a game
+                print(f"Speech text failed: {error}")
+                return ""
+        return str(text).strip() if text is not None else ""
 
     # ---------- for backends to fill in ----------
 
@@ -123,11 +318,11 @@ class Speaker:
         """Stop talking right now. Backends fill this in."""
 
     def pump(self) -> None:
-        """Called once per frame by the Engine."""
+        """Let the backend do its work. update() calls it once a frame."""
 
     @property
     def is_speaking(self) -> bool:
-        """True while speech is still going. Backends fill this in."""
+        """True while the backend is still talking. Backends fill this in."""
         return False
 
     def shutdown(self) -> None:
@@ -144,6 +339,10 @@ class RecordingSpeaker(Speaker):
     It never really talks, so is_speaking is False unless a test sets
     speaking to True to pretend speech is still going. Silencing sets
     it back to False, like stopping real speech would.
+
+    Set hold_speech to True to pretend every line takes a while: each
+    one leaves speaking True until the test calls finish(), so tests can
+    check what waits in line and what cuts in.
     """
 
     def __init__(self) -> None:
@@ -151,6 +350,22 @@ class RecordingSpeaker(Speaker):
         super().__init__()
         self.silence_count = 0
         self.speaking = False
+        self.hold_speech = False
+
+    def finish(self) -> None:
+        """Pretend the current line just finished, and start the next."""
+        self.speaking = False
+        self.update()
+
+    def _say(self, text: str) -> None:
+        """
+        Pretend to start talking, if hold_speech is on.
+
+        Args:
+            text: What to say.
+        """
+        if self.hold_speech:
+            self.speaking = True
 
     @property
     def is_speaking(self) -> bool:
