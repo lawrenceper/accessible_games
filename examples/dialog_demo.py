@@ -123,7 +123,9 @@ def open_options(item: MenuItem) -> None:
     )
     dialog.add(Slider("Effects volume", 0, 100, 10, value=settings["Effects volume"]))
     dialog.add(
-        Slider("Game speed", 0.5, 2.0, 0.1, value=settings["Game speed"], show_value=True)
+        Slider(
+            "Game speed", 0.5, 2.0, 0.1, value=settings["Game speed"], show_value=True
+        )
     )
     dialog.add(Slider("Odd steps", 0, 100, 30, value=settings["Odd steps"]))
     dialog.add(Button("Test", test_sound, closes=False))

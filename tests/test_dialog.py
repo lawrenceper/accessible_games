@@ -316,9 +316,7 @@ def test_buttons_get_every_value_by_name(app, dialog, pressed):
     for _ in range(3):
         app.press("tab")
     app.press("enter")
-    assert pressed == [
-        ("OK", {"Music": True, "Difficulty": "Normal", "Volume": 70})
-    ]
+    assert pressed == [("OK", {"Music": True, "Difficulty": "Normal", "Volume": 70})]
 
 
 def test_a_closing_button_closes_quietly_then_announces_underneath(
@@ -433,7 +431,6 @@ def test_a_cancel_button_that_keeps_the_dialog_open_stays_quiet(app, main):
     assert "Dialog closed" not in app.speaker.last
 
 
-
 # ---------- the built-in OK and Cancel buttons ----------
 
 
@@ -473,9 +470,7 @@ def test_buttons_false_leaves_the_dialog_empty(app):
 def test_a_dialog_with_only_its_buttons_opens_on_ok(app, main):
     box = Dialog("Sure", message="Start a new game?")
     app.push(box)
-    assert app.speaker.last == (
-        "Sure dialog. Start a new game? OK. Button. One of two"
-    )
+    assert app.speaker.last == ("Sure dialog. Start a new game? OK. Button. One of two")
 
 
 def test_enter_on_a_control_presses_ok(app, main):
