@@ -12,7 +12,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from .accessible_object import AccessibleObject, FocusHints
-from .controls import Button, Control
+from .controls import Button, Control, Group, focusable, groups_of
 from .screens import Screen, joined
 
 if TYPE_CHECKING:
@@ -31,6 +31,10 @@ class Dialog(FocusHints, Screen, AccessibleObject):
         Escape             close, saying "Dialog closed", and press the
                            cancel button if there is one (a Dialog at
                            the bottom of the stack ignores it)
+
+    Groups (see controls.Group) sort controls into named sections. Tab
+    goes through every control inside them in order, and moving into a
+    Group says its name first, like "Audio group. Volume. Slider".
 
     Every other key goes to the focused control. Opening plays
     ui.dialog.open and says "{title} dialog", the message if there is
@@ -86,6 +90,8 @@ class Dialog(FocusHints, Screen, AccessibleObject):
         self._hint_timer: Timer | None = None
         self._just_opened = False
         self._landed_silently = False
+        # The control spoken last, so moving into a Group can say its name.
+        self._last_spoken: Control | None = None
         self.ok_button: Button | None = None
         self.cancel_button: Button | None = None
         if ok:
@@ -97,23 +103,25 @@ class Dialog(FocusHints, Screen, AccessibleObject):
 
     # ---------- building ----------
 
-    def add(self, control: Control) -> Control:
+    def add(self, control: Control | Group) -> Control | Group:
         """
-        Add a control to the end of the Tab order, just before the OK
-        and Cancel buttons, and return it.
+        Add a control or a Group to the end of the Tab order, just before
+        the OK and Cancel buttons, and return it.
 
         Args:
-            control: The Button, Checkbox, ComboBox or Slider to add.
+            control: The control or Group to add.
 
         Returns:
             The same control, so it can be made and added in one line.
 
         Raises:
-            TypeError: If control isn't a Control.
+            TypeError: If control isn't a Control or a Group.
         """
 
-        if not isinstance(control, Control):
-            raise TypeError(f"a Dialog holds controls, not {type(control).__name__}")
+        if not isinstance(control, (Control, Group)):
+            raise TypeError(
+                f"a Dialog holds controls and groups, not {type(control).__name__}"
+            )
         # Take OK and Cancel off the end and put them back after the new
         # control, so they're always last.
         standard = [b for b in (self.ok_button, self.cancel_button) if b is not None]
@@ -126,15 +134,16 @@ class Dialog(FocusHints, Screen, AccessibleObject):
 
     @property
     def controls(self) -> tuple[Control, ...]:
-        """The controls, in Tab order."""
-        return self.children
+        """Every control in Tab order, including the ones inside groups."""
+        return tuple(focusable(self))
 
     @property
     def focused(self) -> Control | None:
         """The control the player is on, or None if there are none."""
-        if not self._children:
+        controls = self.controls
+        if not controls:
             return None
-        return self._children[self.index]
+        return controls[self.index]
 
     @property
     def focus_name(self) -> str:
@@ -157,6 +166,7 @@ class Dialog(FocusHints, Screen, AccessibleObject):
         """Start on the first control and play the opening sound."""
         self.index = 0
         self._just_opened = True
+        self._last_spoken = None
         self.app.sounds.play("ui.dialog.open")
 
     def on_popped(self) -> None:
@@ -176,9 +186,13 @@ class Dialog(FocusHints, Screen, AccessibleObject):
             opening = (f"{self.title} dialog", self.message)
         else:
             opening = ()
+        coming_back = not self._just_opened
         self._just_opened = False
         self._landed_silently = False
-        control = self.focused.spoken_description if self.focused else ""
+        if coming_back:
+            # The player was here a moment ago, so groups aren't news.
+            self._last_spoken = self.focused
+        control = self._describe(self.focused) if self.focused else ""
         self.speak(joined(prefix, *opening, control))
         self._start_hint()
 
@@ -201,7 +215,7 @@ class Dialog(FocusHints, Screen, AccessibleObject):
         # Any key means the player has moved on, so a waiting hint is dropped.
         self._cancel_hint()
 
-        if event.key == "tab" and self._children:
+        if event.key == "tab" and self.controls:
             step = -1 if event.shift else 1
             self.move_to(self.index + step, speak=not event.repeat)
             return True
@@ -231,7 +245,7 @@ class Dialog(FocusHints, Screen, AccessibleObject):
 
         if self._landed_silently:
             self._landed_silently = False
-            self.speak(self.focused.spoken_description)
+            self.speak(self._describe(self.focused))
             self._start_hint()
         elif self.focused is not None:
             self.focused.key_released(key)
@@ -248,12 +262,12 @@ class Dialog(FocusHints, Screen, AccessibleObject):
             speak: Whether to speak it now, or when the held key comes up.
         """
 
-        wrapped = index % len(self._children)
+        wrapped = index % len(self.controls)
         self.index = wrapped
         self.app.sounds.play("ui.focus.move" if wrapped == index else "ui.menu.wrap")
         if speak:
             self._landed_silently = False
-            self.speak(self.focused.spoken_description)
+            self.speak(self._describe(self.focused))
             self._start_hint()
         else:
             self._landed_silently = True
@@ -271,9 +285,30 @@ class Dialog(FocusHints, Screen, AccessibleObject):
             ValueError: If control isn't in this dialog.
         """
 
-        if control not in self._children:
+        if control not in self.controls:
             raise ValueError(f"{control.name} isn't in {self.title}")
-        self.index = self._children.index(control)
+        self.index = self.controls.index(control)
+        self._last_spoken = control
+
+    def _describe(self, control: Control) -> str:
+        """
+        What to say about a control the player just landed on: the name
+        of each Group they've just moved into, outermost first, then the
+        control, like "Audio group. Volume. Slider. Seventy percent. One
+        of two".
+
+        Args:
+            control: The control landed on.
+
+        Returns:
+            The text to speak.
+        """
+
+        before = groups_of(self._last_spoken) if self._last_spoken else []
+        entered = [group for group in groups_of(control) if group not in before]
+        self._last_spoken = control
+        names = [f"{group.name} group" for group in entered]
+        return joined(*names, control.spoken_description)
 
     def press(self, button: Button) -> None:
         """

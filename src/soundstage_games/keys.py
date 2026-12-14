@@ -18,6 +18,8 @@ Key names:
     Letters        a through z (always lowercase; check shift for capitals)
     Numbers        0 through 9 (the keypad's digits count too)
     Modifiers      shift, control, alt, command (when pressed on their own)
+    Punctuation    comma and period by name, and any other key that types a
+                   character by that character, like "/" or "é"
 
 Keys not in this list are ignored for now.
 """
@@ -58,6 +60,15 @@ class KeyEvent:
         """
 
         return self.command if IS_MAC else self.control
+
+    @property
+    def word(self) -> bool:
+        """
+        The modifier that moves by word in text: Option (alt) on macOS,
+        Control elsewhere. For example, word plus Right Arrow.
+        """
+
+        return self.alt if IS_MAC else self.control
 
     @property
     def is_modifier(self) -> bool:
@@ -199,6 +210,26 @@ def _build_names() -> dict[int, str]:
 _NAMES = _build_names()
 
 
+def character_name(pygame_key: int) -> str | None:
+    """
+    Name a key that types a character, like "/" or "é", by that character.
+
+    SDL gives these keys the code of the character they type without
+    Shift, on whatever keyboard layout the player uses, so the same key
+    gets the same name going down and coming up.
+
+    Args:
+        pygame_key: pygame's code for the key.
+
+    Returns:
+        The character, or None if the key doesn't type one.
+    """
+
+    if 32 < pygame_key < 0x110000 and chr(pygame_key).isprintable():
+        return chr(pygame_key).lower()
+    return None
+
+
 def translate(pygame_key: int, pygame_mods: int = 0, text: str = "") -> KeyEvent | None:
     """
     Turn a pygame key code and modifier flags into a KeyEvent.
@@ -213,7 +244,7 @@ def translate(pygame_key: int, pygame_mods: int = 0, text: str = "") -> KeyEvent
         the Engine can quietly ignore them.
     """
 
-    name = _NAMES.get(pygame_key)
+    name = _NAMES.get(pygame_key) or character_name(pygame_key)
     if name is None:
         return None
 

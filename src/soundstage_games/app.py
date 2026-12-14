@@ -313,6 +313,9 @@ class App:
         self.copyright = copyright
         self.license = license
         self.headless = headless
+        # Used by copy_text and paste_text in headless mode, or if the
+        # real clipboard fails.
+        self._clipboard = ""
         self.fps = fps
 
         if captions is None:
@@ -745,6 +748,41 @@ class App:
         seconds = now - self._last_frame
         self._last_frame = now
         return seconds
+
+    # ---------- the clipboard ----------
+
+    def copy_text(self, text: str) -> None:
+        """
+        Put text on the clipboard, so the player can paste it in other
+        apps too. Headless Apps keep a clipboard of their own instead.
+
+        Args:
+            text: The text to copy.
+        """
+
+        self._clipboard = text
+        if self.headless:
+            return
+        try:
+            pygame.scrap.put_text(text)
+        except Exception as error:  # noqa: BLE001 - a clipboard must never crash a game
+            print(f"Soundstage Games: couldn't copy to the clipboard ({error})")
+
+    def paste_text(self) -> str:
+        """
+        Get the text on the clipboard. Headless Apps use their own.
+
+        Returns:
+            The clipboard's text, or empty text if there is none.
+        """
+
+        if self.headless:
+            return self._clipboard
+        try:
+            return pygame.scrap.get_text() or ""
+        except Exception as error:  # noqa: BLE001 - a clipboard must never crash a game
+            print(f"Soundstage Games: couldn't read the clipboard ({error})")
+            return self._clipboard
 
     def quit(self) -> None:
         """Ask the main loop to stop after this frame."""

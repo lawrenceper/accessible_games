@@ -1,5 +1,6 @@
 """
-The controls that go in a Dialog: Button, Checkbox, ComboBox and Slider.
+The controls that go in a Dialog: Button, Checkbox, ComboBox, Slider and
+TextBox, plus Group to sort them into named sections.
 
 Each control is an AccessibleObject, so it speaks like "Music. Checkbox.
 Checked. Two of four". A Dialog hands the focused control every key
@@ -19,6 +20,7 @@ from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any
 
 from .accessible_object import AccessibleObject
+from .keys import IS_MAC
 from .number import Number
 from .screens import Screen
 from .settings import slider_stops
@@ -134,6 +136,84 @@ class Control(AccessibleObject):
             self.speak_value()
         else:
             self._changed_silently = True
+
+
+class Group(AccessibleObject):
+    """
+    A named section of related controls in a Dialog, like "Audio".
+
+    A Group isn't focused itself. Tab goes through the controls inside
+    it, and moving into it from outside says "{name} group" before the
+    control. Each control's position counts within its group, like "One
+    of three". Groups can hold other groups.
+    """
+
+    def __init__(self, name: str, hint: str = "", **traits: Any) -> None:
+        """
+        Make an empty group.
+
+        Args:
+            name: What the section is called, like "Audio".
+            hint: What the section is for, for F1 later.
+            **traits: Any other AccessibleObject setting.
+        """
+
+        super().__init__(name, "group", hint=hint, **traits)
+
+    def add(self, control: Control | Group) -> Control | Group:
+        """
+        Add a control or another Group to the end of this group.
+
+        Args:
+            control: The control or Group to add.
+
+        Returns:
+            The same control, so it can be made and added in one line.
+
+        Raises:
+            TypeError: If control isn't a Control or a Group.
+        """
+
+        if not isinstance(control, (Control, Group)):
+            raise TypeError(
+                f"a Group holds controls and groups, not {type(control).__name__}"
+            )
+        return self.add_child(control)
+
+
+def focusable(container: AccessibleObject) -> list[Control]:
+    """
+    Every control inside a Dialog or Group, in Tab order, looking inside
+    groups along the way.
+
+    Args:
+        container: The Dialog or Group to look in.
+
+    Returns:
+        The controls, in order.
+    """
+
+    found: list[Control] = []
+    for child in container.children:
+        if isinstance(child, Control):
+            found.append(child)
+        elif isinstance(child, Group):
+            found.extend(focusable(child))
+    return found
+
+
+def groups_of(control: Control) -> list[Group]:
+    """
+    The groups a control is inside, outermost first.
+
+    Args:
+        control: The control.
+
+    Returns:
+        Its Group ancestors, from the outermost to the innermost.
+    """
+
+    return [a for a in reversed(control.ancestors) if isinstance(a, Group)]
 
 
 class Button(Control):
@@ -571,3 +651,585 @@ class Slider(Control):
 
         pitches = self.app.sounds.variant_count("ui.slider.tick")
         return round(self.percent / 100 * (pitches - 1))
+
+
+# Names for characters a speech engine might skip or say oddly.
+CHARACTER_NAMES = {
+    " ": "space",
+    ".": "period",
+    ",": "comma",
+    "!": "exclamation mark",
+    "?": "question mark",
+    ":": "colon",
+    ";": "semicolon",
+    "'": "apostrophe",
+    '"': "quote",
+    "-": "dash",
+    "_": "underscore",
+    "/": "slash",
+    "\\": "backslash",
+    "(": "left paren",
+    ")": "right paren",
+    "[": "left bracket",
+    "]": "right bracket",
+    "{": "left brace",
+    "}": "right brace",
+    "@": "at",
+    "#": "number sign",
+    "$": "dollar",
+    "%": "percent",
+    "&": "and",
+    "*": "star",
+    "+": "plus",
+    "=": "equals",
+    "<": "less than",
+    ">": "greater than",
+    "^": "caret",
+    "~": "tilde",
+    "`": "grave",
+    "|": "bar",
+}
+
+# Characters that end a word, for word echo.
+WORD_ENDS = " .,!?:;"
+
+
+def spoken_character(character: str) -> str:
+    """
+    A character as a word a speech engine will say clearly, like "space"
+    for " " or "question mark" for "?". Letters and digits stay as they
+    are.
+
+    Args:
+        character: One character.
+
+    Returns:
+        What to say for it.
+    """
+
+    return CHARACTER_NAMES.get(character, character)
+
+
+class TextBox(Control):
+    """
+    A one-line box to type into, spoken like "Name. Edit box. Sam. One
+    of three", or "Blank" when it's empty.
+
+    Keys:
+        Typing             adds the character at the cursor and says it
+        Backspace          deletes the character before the cursor
+        Delete             deletes the character at the cursor
+        Option plus        delete back to the start of the word, or on
+        Backspace and      to the start of the next one, saying what
+        Delete             went (Control plus them elsewhere)
+        Left and Right     move the cursor and say the character there
+        Option plus Left   the start of the previous or next word, saying
+        and Right          the word (Control plus Left and Right
+                           elsewhere)
+        Home and End       the start and end (or Command plus Left and
+                           Right Arrow on macOS)
+        Up and Down        read everything in the box
+        Shift plus any     select as they move, saying what was selected
+        of those moves     or unselected, like "c, selected"
+        Command A          select everything (Control A elsewhere)
+        Command C, X, V    copy, cut and paste (Control elsewhere)
+
+    With text selected, typing, Backspace, Delete and paste replace it,
+    and Left or Right without Shift drops the selection at its start or
+    end. A word is a run of characters without spaces.
+
+    Typing plays ui.text.type, or ui.text.space for spaces, and
+    Backspace and Delete play ui.text.backspace. Running into either end
+    plays ui.edge. echo_words=True also says each word when it ends.
+
+    password=True never says what's typed, not even "star": each
+    character plays ui.text.password instead, Backspace plays its sound
+    without naming the character, moving taps instead of speaking,
+    reading the box or a selection says how many characters, like
+    "Eight characters", and copying and cutting do nothing.
+
+    Enter isn't used, so it presses the Dialog's default button.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        text: str = "",
+        password: bool = False,
+        max_length: int | None = None,
+        echo_words: bool = False,
+        on_change: Callable[[TextBox], None] | None = None,
+        hint: str = "Type to enter text.",
+        **traits: Any,
+    ) -> None:
+        """
+        Make a text box, with the cursor at the end of any starting text.
+
+        Args:
+            name: What it's called, like "Name".
+            text: The text it starts with.
+            password: Whether to hide what's typed.
+            max_length: The most characters it holds, or None for no
+                limit.
+            echo_words: Whether to also say each word when it ends.
+            on_change: Called with the text box whenever its text changes.
+            hint: How to use it, spoken after a pause.
+            **traits: Any other AccessibleObject setting.
+
+        Raises:
+            ValueError: If max_length is below 1, or text is longer.
+        """
+
+        if max_length is not None and max_length < 1:
+            raise ValueError(f"{name}: max_length must be at least 1")
+        if max_length is not None and len(text) > max_length:
+            raise ValueError(f"{name}: text is longer than max_length")
+        role = "password edit box" if password else "edit box"
+        super().__init__(name, role, hint, on_change, **traits)
+        self.text = text
+        self.password = password
+        self.max_length = max_length
+        self.echo_words = echo_words
+        self.cursor = len(text)
+        # Where a selection started, or None. The selection runs from
+        # here to the cursor, in either direction.
+        self.anchor: int | None = None
+
+    @property
+    def value(self) -> str:
+        """The text in the box."""
+        return self.text
+
+    @property
+    def descriptive_value(self) -> str:
+        """
+        The text, "blank" when it's empty, or for a password, how many
+        characters it holds, like "eight characters".
+        """
+
+        if not self.text:
+            return "blank"
+        if self.password:
+            return self._count(self.text)
+        return self.text
+
+    @property
+    def selection(self) -> tuple[int, int] | None:
+        """The (start, end) of the selected text, or None if there's none."""
+        if self.anchor is None or self.anchor == self.cursor:
+            return None
+        return min(self.anchor, self.cursor), max(self.anchor, self.cursor)
+
+    @property
+    def selected_text(self) -> str:
+        """The selected text, or empty text if nothing's selected."""
+        if self.selection is None:
+            return ""
+        start, end = self.selection
+        return self.text[start:end]
+
+    @property
+    def all_selected(self) -> bool:
+        """True when every character is selected."""
+        return bool(self.text) and self.selection == (0, len(self.text))
+
+    def handle_key(self, event: KeyEvent) -> bool:
+        """
+        Type, delete, move, select or use the clipboard, as the class
+        docstring lists.
+
+        Args:
+            event: The key pressed.
+
+        Returns:
+            True if the text box used the key.
+        """
+
+        if event.primary and event.key in ("a", "c", "x", "v"):
+            if event.repeat:
+                return True
+            if event.key == "a":
+                self.select_all()
+            elif event.key == "c":
+                self.copy()
+            elif event.key == "x":
+                self.cut()
+            else:
+                self.paste()
+            return True
+        target = self._move_target(event)
+        if target is not None:
+            if event.shift:
+                self.select_to(target)
+            elif event.key in ("left", "right") and event.word:
+                self.move_to_word(target)
+            else:
+                self.move_cursor(target, by_one=event.key in ("left", "right"))
+        elif event.key in ("up", "down"):
+            self.anchor = None
+            self.speak_value()
+        elif event.key == "backspace":
+            self.delete(before=True, by_word=event.word)
+        elif event.key == "delete":
+            self.delete(before=False, by_word=event.word)
+        else:
+            # Tests often press a letter without its text, so the key's
+            # own name stands in.
+            character = event.text or (event.key if len(event.key) == 1 else "")
+            if event.key == "space":
+                character = " "
+            if (
+                len(character) != 1
+                or not character.isprintable()
+                or event.control
+                or event.command
+            ):
+                return False
+            self.type_character(character, speak=not event.repeat)
+        return True
+
+    def _move_target(self, event: KeyEvent) -> int | None:
+        """
+        Where a moving key would put the cursor, or None if the key
+        doesn't move it.
+
+        Args:
+            event: The key pressed.
+
+        Returns:
+            The new cursor position, which may be past either end when
+            Left or Right has nowhere to go.
+        """
+
+        # Command plus Left or Right is Home or End on macOS. Elsewhere,
+        # Control plus Left or Right moves by word instead.
+        jump = event.key in ("left", "right") and event.command and IS_MAC
+        # Shift plus Up or Down selects to the start or end, like macOS.
+        if event.key == "home" or (jump and event.key == "left"):
+            return 0
+        if event.key == "end" or (jump and event.key == "right"):
+            return len(self.text)
+        if event.shift and event.key == "up":
+            return 0
+        if event.shift and event.key == "down":
+            return len(self.text)
+        if event.key not in ("left", "right"):
+            return None
+        forward = event.key == "right"
+        if event.word:
+            return self.word_after() if forward else self.word_before()
+        if self.selection is not None and not event.shift:
+            # A plain arrow drops a selection at its start or end.
+            start, end = self.selection
+            return end if forward else start
+        return self.cursor + (1 if forward else -1)
+
+    # ---------- typing ----------
+
+    def type_character(self, character: str, speak: bool = True) -> None:
+        """
+        Add a character at the cursor, replacing any selection, and say
+        it (or play the password tap).
+
+        Args:
+            character: The character typed.
+            speak: Whether to say it, which held keys skip.
+        """
+
+        room = self._room()
+        if room is not None and room < 1:
+            self.app.sounds.play("ui.edge")
+            return
+        self._insert(character)
+        if self.password:
+            self.app.sounds.play("ui.text.password")
+        else:
+            sound = "ui.text.space" if character == " " else "ui.text.type"
+            self.app.sounds.play(sound)
+            if speak:
+                self._echo(character)
+        self._changed_text()
+
+    def _echo(self, character: str) -> None:
+        """
+        Say a typed character, or with echo_words, the word it ended.
+
+        Args:
+            character: The character just typed.
+        """
+
+        if self.echo_words and character in WORD_ENDS:
+            before = self.text[: self.cursor - 1]
+            word = before.split(" ")[-1].rstrip(WORD_ENDS)
+            if word:
+                self.screen.speak(word)
+                return
+        self.screen.speak(spoken_character(character))
+
+    def delete(self, before: bool, by_word: bool = False) -> None:
+        """
+        Delete the character before the cursor (Backspace) or at it
+        (Delete), a word with by_word, or the selection if there is one,
+        and say what went. Plays ui.edge when there's nothing to delete.
+
+        Args:
+            before: True for Backspace, False for Delete.
+            by_word: Whether to delete back to the start of the word, or
+                forward to the start of the next one.
+        """
+
+        had_selection = self.selection is not None
+        if had_selection:
+            start, end = self.selection
+        elif by_word:
+            start, end = (
+                (self.word_before(), self.cursor)
+                if before
+                else (self.cursor, self.word_after())
+            )
+        else:
+            start, end = (
+                (self.cursor - 1, self.cursor) if before else (self.cursor, self.cursor + 1)
+            )
+        if start < 0 or end > len(self.text) or start == end:
+            self.app.sounds.play("ui.edge")
+            return
+        gone = self.text[start:end]
+        self.text = self.text[:start] + self.text[end:]
+        self.cursor = start
+        self.anchor = None
+        self.app.sounds.play("ui.text.backspace")
+        if had_selection and not self.text:
+            self.screen.speak("Blank")
+        elif not self.password:
+            self.screen.speak(self._spoken(gone))
+        self._changed_text()
+
+    # ---------- moving ----------
+
+    def move_cursor(self, index: int, by_one: bool = False) -> None:
+        """
+        Move the cursor, dropping any selection, and say the character
+        it's on, "blank" at the end, or play the password tap.
+
+        Args:
+            index: Where to move, from 0 (before the first character) to
+                the text's length (after the last).
+            by_one: Whether this was one arrow press, which plays ui.edge
+                when there's nowhere to go.
+        """
+
+        self.anchor = None
+        if not 0 <= index <= len(self.text):
+            if by_one:
+                self.app.sounds.play("ui.edge")
+            return
+        self.cursor = index
+        if self.password:
+            self.app.sounds.play("ui.text.password")
+        elif index == len(self.text):
+            self.screen.speak("Blank")
+        else:
+            self.screen.speak(spoken_character(self.text[index]))
+
+    def move_to_word(self, index: int) -> None:
+        """
+        Move the cursor to the start of a word, dropping any selection,
+        and say the word, "blank" at the end, or play the password tap.
+        Plays ui.edge when the cursor can't move.
+
+        Args:
+            index: Where the word starts, from word_before or word_after.
+        """
+
+        had_selection = self.selection is not None
+        self.anchor = None
+        if index == self.cursor and not had_selection:
+            self.app.sounds.play("ui.edge")
+            return
+        self.cursor = index
+        if self.password:
+            self.app.sounds.play("ui.text.password")
+        elif index == len(self.text):
+            self.screen.speak("Blank")
+        else:
+            self.screen.speak(self.text[index:].split(" ")[0] or "space")
+
+    def word_after(self) -> int:
+        """
+        Find the start of the next word, or the end of the text if
+        there's no next word.
+
+        Returns:
+            The new cursor position.
+        """
+
+        index = self.cursor
+        while index < len(self.text) and self.text[index] != " ":
+            index += 1
+        while index < len(self.text) and self.text[index] == " ":
+            index += 1
+        return index
+
+    def word_before(self) -> int:
+        """
+        Find the start of the word the cursor is in, or of the word
+        before if the cursor is already at a word's start.
+
+        Returns:
+            The new cursor position.
+        """
+
+        index = self.cursor
+        while index > 0 and self.text[index - 1] == " ":
+            index -= 1
+        while index > 0 and self.text[index - 1] != " ":
+            index -= 1
+        return index
+
+    # ---------- selecting ----------
+
+    def select_to(self, index: int) -> None:
+        """
+        Move the cursor while keeping where the selection started, and
+        say what was selected or unselected, like "c, selected". Plays
+        ui.edge when the cursor can't move.
+
+        Args:
+            index: Where to move the cursor, which is kept within the text.
+        """
+
+        index = max(0, min(index, len(self.text)))
+        if index == self.cursor:
+            self.app.sounds.play("ui.edge")
+            return
+        if self.anchor is None:
+            self.anchor = self.cursor
+        old = self.cursor
+        self.cursor = index
+        before = old - self.anchor
+        after = index - self.anchor
+        if before * after < 0:
+            # Swung past where it started, so say the whole new selection.
+            said = f"{self._spoken(self.selected_text)}, selected"
+        else:
+            passed = self.text[min(old, index) : max(old, index)]
+            growing = abs(after) > abs(before)
+            said = f"{self._spoken(passed)}, {'selected' if growing else 'unselected'}"
+        if self.password:
+            self.app.sounds.play("ui.text.password")
+        self.screen.speak(said)
+
+    def select_all(self) -> None:
+        """Select everything, saying what's selected."""
+        if not self.text:
+            self.screen.speak("Blank")
+            return
+        self.anchor = 0
+        self.cursor = len(self.text)
+        self.screen.speak(f"{self.descriptive_value}, selected")
+
+    # ---------- the clipboard ----------
+
+    def copy(self) -> None:
+        """Copy the selected text. Passwords never copy."""
+        if self.password or self.selection is None:
+            self.app.sounds.play("ui.nothing")
+            return
+        self.app.copy_text(self.selected_text)
+        self.screen.speak("Copied")
+
+    def cut(self) -> None:
+        """Copy the selected text, then delete it. Passwords never cut."""
+        if self.password or self.selection is None:
+            self.app.sounds.play("ui.nothing")
+            return
+        self.app.copy_text(self.selected_text)
+        self._insert("")
+        self.screen.speak("Cut")
+        self._changed_text()
+
+    def paste(self) -> None:
+        """
+        Paste the clipboard's first line at the cursor, replacing any
+        selection, cut short at max_length.
+        """
+
+        lines = self.app.paste_text().splitlines()
+        pasted = lines[0] if lines else ""
+        room = self._room()
+        if room is not None:
+            pasted = pasted[:room]
+        if not pasted:
+            self.app.sounds.play("ui.nothing")
+            return
+        self._insert(pasted)
+        self.screen.speak("Pasted" if self.password else pasted)
+        self._changed_text()
+
+    # ---------- helpers ----------
+
+    def _insert(self, new: str) -> None:
+        """
+        Put new text in place of the selection, or at the cursor if
+        nothing's selected, and leave the cursor after it. The caller
+        tells on_change, once it's finished changing the text.
+
+        Args:
+            new: The text to put in, or empty text to just delete.
+        """
+
+        start, end = self.selection or (self.cursor, self.cursor)
+        self.text = self.text[:start] + new + self.text[end:]
+        self.cursor = start + len(new)
+        self.anchor = None
+
+    def _room(self) -> int | None:
+        """
+        How many more characters fit, counting the selection as room,
+        since typing or pasting replaces it.
+
+        Returns:
+            The number of characters, or None when there's no limit.
+        """
+
+        if self.max_length is None:
+            return None
+        return self.max_length - len(self.text) + len(self.selected_text)
+
+    def _count(self, text: str) -> str:
+        """
+        How many characters some text holds, like "eight characters".
+
+        Args:
+            text: The text to count.
+
+        Returns:
+            The count in words.
+        """
+
+        count = len(text)
+        return f"{Number(count)} character{'' if count == 1 else 's'}"
+
+    def _spoken(self, text: str) -> str:
+        """
+        Some text the way it should be said: one character by name, a
+        count for a password, or the text itself.
+
+        Args:
+            text: The text to say.
+
+        Returns:
+            The words to speak.
+        """
+
+        if self.password:
+            return self._count(text)
+        if len(text) == 1:
+            return spoken_character(text)
+        return text
+
+    def _changed_text(self) -> None:
+        """Tell on_change the text changed, if there's an on_change."""
+        if self.on_change is not None:
+            self.on_change(self)

@@ -16,7 +16,15 @@ __version__ = version("soundstage-games")
 
 from .accessible_object import AccessibleObject, Menu, MenuItem, Submenu
 from .app import App, Timer
-from .controls import Button, Checkbox, ComboBox, Control, Slider
+from .controls import (
+    Button,
+    Checkbox,
+    ComboBox,
+    Control,
+    Group,
+    Slider,
+    TextBox,
+)
 from .dialog import Dialog
 from .footsteps import Footsteps, register_footsteps
 from .game_area import GameArea
@@ -45,6 +53,7 @@ __all__ = [
     "Dialog",
     "Footsteps",
     "GameArea",
+    "Group",
     "Handle",
     "KeyEvent",
     "Listener",
@@ -61,6 +70,7 @@ __all__ = [
     "Speaker",
     "Submenu",
     "Synth",
+    "TextBox",
     "Timer",
     "register_footsteps",
 ]

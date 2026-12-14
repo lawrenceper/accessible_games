@@ -1,14 +1,24 @@
 """
 Dialog demo: every phase five control in one settings dialog.
 
-The main menu has Game options, Show settings and the built-in Quit. Game options
-opens a dialog with a checkbox, a combo box, three sliders, a Test
-button and the OK and Cancel buttons every dialog has. OK keeps the
-changes, Cancel or Escape throws them away, and Test plays a sound at
-the effects volume without closing.
+The main menu has Game options, Show settings and the built-in Quit.
+Game options opens a dialog with three groups. Player has a name box
+and a secret code box (a password field). Sound has a checkbox, a
+volume slider and a Test button. Gameplay has a combo box and two more
+sliders. Then come the OK and Cancel buttons every dialog has. OK keeps
+the changes, Cancel or Escape throws them away, and Test plays a sound
+at the effects volume without closing.
 
 Keys in the dialog:
-    Tab and Shift Tab   next and previous control, wrapping around
+    Tab and Shift Tab   next and previous control, wrapping around,
+                        saying a group's name when you move into it
+    Typing              type into a text box, which says each character
+                        (the secret code box only taps)
+    Backspace           delete the character before the cursor
+    Left and Right      move a text box's cursor, or a slider
+    Up and Down         read a whole text box
+    Command A, C, X, V  select all, copy, cut and paste in a text box
+                        (Control elsewhere)
     Space               check or uncheck a checkbox, or press a button
     Enter               press a button, or OK from any other control
     Escape              cancel, saying "Dialog closed"
@@ -37,10 +47,12 @@ from soundstage_games import (
     Checkbox,
     ComboBox,
     Dialog,
+    Group,
     MainMenu,
     MenuItem,
     Number,
     Slider,
+    TextBox,
 )
 
 app = App(
@@ -52,6 +64,8 @@ app = App(
 
 # The settings the dialog changes, kept between visits.
 settings: dict[str, Any] = {
+    "Player name": "",
+    "Secret code": "",
     "Music": True,
     "Difficulty": "Normal",
     "Effects volume": 80,
@@ -116,19 +130,28 @@ def open_options(item: MenuItem) -> None:
         on_ok=keep,
         on_cancel=discard,
     )
-    dialog.add(Checkbox("Music", checked=settings["Music"]))
+    player = dialog.add(Group("Player"))
+    player.add(TextBox("Player name", text=settings["Player name"], echo_words=True))
+    player.add(
+        TextBox("Secret code", text=settings["Secret code"], password=True, max_length=8)
+    )
+
+    sound = dialog.add(Group("Sound"))
+    sound.add(Checkbox("Music", checked=settings["Music"]))
+    sound.add(Slider("Effects volume", 0, 100, 10, value=settings["Effects volume"]))
+    sound.add(Button("Test", test_sound, closes=False))
+
+    gameplay = dialog.add(Group("Gameplay"))
     levels = ["Easy", "Normal", "Hard", "Nightmare"]
-    dialog.add(
+    gameplay.add(
         ComboBox("Difficulty", levels, selected=levels.index(settings["Difficulty"]))
     )
-    dialog.add(Slider("Effects volume", 0, 100, 10, value=settings["Effects volume"]))
-    dialog.add(
+    gameplay.add(
         Slider(
             "Game speed", 0.5, 2.0, 0.1, value=settings["Game speed"], show_value=True
         )
     )
-    dialog.add(Slider("Odd steps", 0, 100, 30, value=settings["Odd steps"]))
-    dialog.add(Button("Test", test_sound, closes=False))
+    gameplay.add(Slider("Odd steps", 0, 100, 30, value=settings["Odd steps"]))
     app.push(dialog)
 
 
@@ -140,8 +163,11 @@ def show_settings(item: MenuItem) -> None:
         item: The Show settings menu item.
     """
 
+    name = settings["Player name"] or "blank"
+    code = len(settings["Secret code"])
     music = "on" if settings["Music"] else "off"
     app.speaker.speak(
+        f"Player name {name}. Secret code, {Number(code)} characters. "
         f"Music {music}. Difficulty {settings['Difficulty']}. "
         f"Effects volume {Number(settings['Effects volume'])}. "
         f"Game speed {Number(settings['Game speed'])}. "

@@ -88,15 +88,20 @@ def test_dialog_demo_saves_and_cancels(load_example):
     app.push(demo.main)
     app.press("enter")
     assert app.speaker.last.startswith("Game options dialog")
-    app.press("space")
-    assert app.speaker.last == "Unchecked"
-    app.press("tab", shift=True)
-    app.press("enter")
+    assert "Player group. Player name. Edit box" in app.speaker.last
+    for letter in "Sam":
+        app.press(letter.lower(), text=letter)
+    app.press("escape")
     assert app.speaker.last.startswith("Dialog closed. Nothing changed")
-    assert demo.settings["Music"] is True
+    assert demo.settings["Player name"] == ""
     app.press("enter")
+    for letter in "Sam":
+        app.press(letter.lower(), text=letter)
     app.press("tab")
-    app.press("down")
+    app.press("tab")
+    assert app.speaker.last.startswith("Sound group. Music")
+    app.press("space")
     app.press("enter")
     assert app.speaker.last.startswith("Settings saved")
-    assert demo.settings["Difficulty"] == "Hard"
+    assert demo.settings["Player name"] == "Sam"
+    assert demo.settings["Music"] is False

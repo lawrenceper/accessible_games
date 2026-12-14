@@ -83,9 +83,9 @@ Never commit .DS_Store or any gitignored file.
 
 Everything below is in src/soundstage_games/.
 
-app.py: App, which owns pygame, the window, the 60 frames a second loop, speech, the mixer, sounds, captions, timers (after, Timers) and the screen stack (push, pop, pop_through). It also has headless mode and press, hold and release for tests.
+app.py: App, which owns pygame, the window, the 60 frames a second loop, speech, the mixer, sounds, captions, timers (after, Timers), the clipboard (copy_text, paste_text) and the screen stack (push, pop, pop_through). It also has headless mode and press, hold and release for tests.
 
-keys.py: KeyEvent, translate (pygame keys to framework names) and KeyRepeat.
+keys.py: KeyEvent, translate (pygame keys to framework names, with any other key that types a character named by that character, like "/") and KeyRepeat.
 
 screens.py: Screen, the base for everything on the stack, and joined().
 
@@ -93,7 +93,7 @@ speech.py: Speaker, with the keyed and prioritized queue (LOW, NORMAL, HIGH, URG
 
 accessible_object.py: AccessibleObject and the object tree, plus MenuItem, Submenu, Menu and FocusHints.
 
-controls.py: Control, Button, Checkbox, ComboBox and Slider.
+controls.py: Control, Group, Button, Checkbox, ComboBox, Slider and TextBox (which also does password fields).
 
 dialog.py: Dialog, with built-in OK and Cancel buttons that stay last.
 
@@ -139,7 +139,7 @@ ui bus sounds are never captioned, and screens that override announce must accep
 
 ## Not built yet
 
-TextBox, Group, HelpReader, Console, settings wiring and the settings key, F1, F2 and F3, the rest of mono assist (callouts, sonar, chimes), and the Recorder. See the roadmap in the design doc.
+HelpReader, Console, settings wiring and the settings key, F1, F2 and F3, the rest of mono assist (callouts, sonar, chimes), and the Recorder. See the roadmap in the design doc.
 
 ## Continuous testing
 
