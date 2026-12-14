@@ -19,9 +19,7 @@ def names(menu):
 
 
 def add_game_sound(app):
-    app.sounds.register(
-        "drip", np.zeros(100, dtype=np.float32), caption="Water drips"
-    )
+    app.sounds.register("drip", np.zeros(100, dtype=np.float32), caption="Water drips")
 
 
 # ---------- built-in items ----------

@@ -526,7 +526,6 @@ def test_ok_and_cancel_are_not_in_the_values(app):
     assert box.values == {"Music": False}
 
 
-
 def test_a_yes_or_no_dialog_can_leave_out_ok(app, main):
     answers = []
     box = Dialog("Quit", message="Are you sure?", ok=False)
@@ -534,9 +533,7 @@ def test_a_yes_or_no_dialog_can_leave_out_ok(app, main):
     app.push(box)
     assert [control.name for control in box.controls] == ["Yes", "Cancel"]
     assert box.ok_button is None
-    assert app.speaker.last == (
-        "Quit dialog. Are you sure? Yes. Button. One of two"
-    )
+    assert app.speaker.last == ("Quit dialog. Are you sure? Yes. Button. One of two")
 
 
 def test_the_games_own_default_button_beats_the_built_in_ok(app, main):

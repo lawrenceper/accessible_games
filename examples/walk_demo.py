@@ -315,7 +315,6 @@ def start(item: MenuItem) -> None:
     app.push(Field())
 
 
-
 main = MainMenu("Walk demo")
 main.add_item("Start", start, hint="Walk around a field full of sounds.")
 

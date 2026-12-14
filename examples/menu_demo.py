@@ -62,7 +62,6 @@ def about(item: MenuItem) -> None:
     app.speaker.speak(f"{app.title}, by {app.artist}. Copyright {app.copyright}.")
 
 
-
 def toggle_music(item: MenuItem) -> None:
     """
     Switch the Music item between on and off, and say which.

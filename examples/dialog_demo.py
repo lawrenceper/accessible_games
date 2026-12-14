@@ -149,7 +149,6 @@ def show_settings(item: MenuItem) -> None:
     )
 
 
-
 main = MainMenu()
 main.add_item("Game options", open_options, hint="Press Enter to open the dialog")
 main.add_item("Show settings", show_settings)
