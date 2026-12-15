@@ -2,7 +2,7 @@
 
 Design for the MONO assist feature in Soundstage Games. It's in its own file because the main design document never said how MONO assist should work. Link to it from design.md.
 
-Status: draft, written December 13, 2026. The mono mixdown is built; the callouts, sonar, chimes, F2 readout and settings aren't yet.
+Status: written December 13, 2026, and built December 14, 2026. The mono mixdown, callouts, sonar, chimes, F2 readout, Control behavior and the warning setting are all built and were tested by ear in examples/mono_assist_demo.py and the running game.
 
 ## Who it's for
 
@@ -76,6 +76,8 @@ Priority 1 and 2 chimes are low in pitch and quiet. You can just about hear them
 
 Even the loudest chime should have a soft attack, a short fade-in of a few milliseconds instead of an instant click, so priority 5 grabs attention without being startling.
 
+As built: each chime is a short bell with an 8 millisecond fade in, ringing for a quarter of a second (half a second rang on too long, December 14, 2026). Priorities 1 and 2 are low C and E, quiet. Priorities 3, 4 and 5 climb a C major chord an octave up, louder each step. The sonar is a soft sine ping at 1,100 hertz, under a tenth of a second long, which tested well by ear. Its volume is set as each ping starts rather than glided, since pings are so short. Mono assist's sounds show up last in Learn game sounds while mono assist is on.
+
 The chime is a sound, not speech, so it plays straight away even when the spoken callout has to wait for the cooldown or for higher-priority speech.
 
 ### Sonar and chime sounds
@@ -88,7 +90,7 @@ MONO assist callouts always appear in the caption view, whether speech is on or 
 
 ## Control key: stop speech, like a screen reader
 
-Control works like stopping a screen reader. Pressing it stops whatever is speaking right now, whether that's a game announcement or a MONO assist callout. Then MONO assist moves on to the next callout waiting in line, highest priority first. Nothing else changes: Control doesn't mute MONO assist, doesn't clear the line, and doesn't stop new callouts from coming in.
+Control works like stopping a screen reader. Pressing it stops whatever is speaking right now, whether that's a game announcement or a MONO assist callout. Then MONO assist moves on to the next callout waiting in line, highest priority first. Nothing else changes: Control doesn't mute MONO assist, doesn't clear the line, and doesn't stop new callouts from coming in. Waiting game speech, like a speed announcement, is dropped, the way a screen reader drops it (decided December 14, 2026).
 
 If nothing is speaking, Control does nothing.
 
@@ -134,11 +136,15 @@ Players choose a warning time of slow, medium or fast, to match how they play. I
 }
 ```
 
-Each game decides what slow, medium and fast actually mean in time to contact, because a fast runner and a slow survival game need different numbers. If a game doesn't set its own values, Soundstage falls back to defaults: slow 3 seconds, medium 2 seconds, fast 1 second. These are starting points to tune by playtesting.
+Each game decides what slow, medium and fast actually mean in time to contact, because a fast runner and a slow survival game need different numbers. If a game doesn't set its own values, Soundstage falls back to defaults: slow 4 seconds, medium 2.5 seconds, fast 1.25 seconds. Decided December 14, 2026, after playtesting: the first defaults of 3, 2 and 1 seconds worked, but the three settings sounded alike, so they were spread further apart.
+
+As built, a source already in range only leaves once it's a quarter further out than the way in, by time or distance, so one sitting right at the edge doesn't chime over and over. Closing speed is smoothed over about half a second, so games that move things a square at a time still get a steady time to contact. A source passing well off to the side may never get close enough in time to be announced, which is on purpose, since the player won't hit it.
 
 ## Developer side
 
 When a game creates a sound source, it can give the source two extra values. The first is a short spoken name, like "monster", "obstacle" or "power-up". The second is a priority from 1 to 5.
+
+As built (decided December 14, 2026), there are two ways. area.track(name, x, y, priority) makes a named source the game moves and removes itself, which suits games that play short repeating pings, like the running game. play_at(..., callout=name, priority=...) names a sound with one long sound, and the source moves and stops with it.
 
 A source with a name takes part in MONO assist announcements and sonar. A source without a name, like ambience, music or footsteps, is simply mixed down to mono and never announced. Games don't need any special code paths for MONO assist. They describe their sources once, and Soundstage handles the rest whenever the player has MONO assist set to even or depth.
 
