@@ -293,9 +293,7 @@ class MonoAssist:
 
     # ---------- for games ----------
 
-    def track(
-        self, name: str, x: float, y: float, priority: int = 3
-    ) -> NamedSource:
+    def track(self, name: str, x: float, y: float, priority: int = 3) -> NamedSource:
         """
         Start watching a named thing. GameArea.track calls this.
 
