@@ -43,6 +43,7 @@ from .footsteps import register_footsteps
 from .keys import KeyEvent, KeyRepeat, translate
 from .main_menu import MainMenu
 from .mixer import CHANNELS, DEFAULT_GLIDE, DEFAULT_SAMPLE_RATE, MONO_MODES, Mixer
+from .screens import joined
 from .settings import Setting, Settings
 from .settings_dialog import SettingsDialog
 from .sounds import SoundRegistry
@@ -438,6 +439,12 @@ class App:
         self.soundstage_settings.load()
         self.settings = Settings(game_settings, game_path)
         self.settings.load()
+        # Said before the first screen, so the player knows why some
+        # settings changed instead of finding out by accident.
+        self.settings_warning = joined(
+            self.soundstage_settings.problem("Soundstage"),
+            self.settings.problem(self.title),
+        )
 
         if captions is None and os.environ.get(CAPTIONS_VARIABLE, "") == "1":
             captions = True
@@ -554,7 +561,11 @@ class App:
         if covered is not None:
             covered.on_covered()
         screen.on_pushed()
-        screen.announce()
+        if self.settings_warning:
+            warning, self.settings_warning = self.settings_warning, ""
+            screen.announce(warning)
+        else:
+            screen.announce()
 
     def pop(self, prefix: str = "", announce: bool = True) -> Screen | None:
         """

@@ -20,7 +20,7 @@ Run it:
     uv run python examples/stack_demo.py
 """
 
-from soundstage_games import App, KeyEvent, Screen
+from soundstage_games import App, KeyEvent, Screen, joined
 
 ROOMS = [
     ("Kitchen", "Something is bubbling on the stove."),
@@ -44,9 +44,15 @@ class RoomScreen(Screen):
         super().__init__(name)
         self.description = description
 
-    def announce(self) -> None:
-        """Say the room's name and description."""
-        self.speak(f"{self.title}. {self.description}")
+    def announce(self, prefix: str = "") -> None:
+        """
+        Say the room's name and description.
+
+        Args:
+            prefix: Something to say first, or empty text for nothing.
+        """
+
+        self.speak(joined(prefix, self.title, self.description))
 
     def handle_key(self, event: KeyEvent) -> bool:
         """
@@ -85,9 +91,15 @@ class MainScreen(Screen):
         name, _ = ROOMS[self.index]
         return f"{name}, {self.index + 1} of {len(ROOMS)}"
 
-    def announce(self) -> None:
-        """Say the title and the room the player is on."""
-        self.speak(f"{self.title}. {self.current_room()}")
+    def announce(self, prefix: str = "") -> None:
+        """
+        Say the title and the room the player is on.
+
+        Args:
+            prefix: Something to say first, or empty text for nothing.
+        """
+
+        self.speak(joined(prefix, self.title, self.current_room()))
 
     def handle_key(self, event: KeyEvent) -> bool:
         """

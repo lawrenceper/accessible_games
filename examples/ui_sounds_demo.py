@@ -43,9 +43,15 @@ class UISoundsScreen(Screen):
             e for e in self.app.sounds.entries() if e.name.startswith("ui.")
         ]
 
-    def announce(self) -> None:
-        """Say the title, then how many sounds there are."""
-        super().announce()
+    def announce(self, prefix: str = "") -> None:
+        """
+        Say the title, then how many sounds there are.
+
+        Args:
+            prefix: Something to say first, or empty text for nothing.
+        """
+
+        super().announce(prefix)
         self.speak(
             f"{Number(len(self.entries))} sounds. Down arrow to start.",
             interrupt=False,

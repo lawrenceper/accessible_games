@@ -32,8 +32,14 @@ def load_example(monkeypatch):
 
     yield load
     for module in loaded:
-        module.app.shutdown()
+        if hasattr(module, "app"):
+            module.app.shutdown()
         sys.modules.pop(module.__name__, None)
+
+
+@pytest.mark.parametrize("path", sorted(EXAMPLES.glob("*.py")), ids=lambda p: p.stem)
+def test_every_example_imports(load_example, path):
+    load_example(path.stem)
 
 
 def test_walk_demo_walks_to_the_edge(load_example):

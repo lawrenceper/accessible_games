@@ -416,7 +416,8 @@ def test_save_and_load_use_the_path_given_at_the_start(tmp_path):
 def test_save_leaves_no_temporary_file(tmp_path):
     path = tmp_path / "settings.json"
     Settings([BoolSetting("hints")], path).save()
-    assert [p.name for p in tmp_path.iterdir()] == ["settings.json"]
+    names = sorted(p.name for p in tmp_path.iterdir())
+    assert names == ["settings.backup.json", "settings.json"]
 
 
 def test_save_and_load_without_a_path_do_nothing(tmp_path, monkeypatch):

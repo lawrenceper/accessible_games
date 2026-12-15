@@ -33,7 +33,7 @@ from .main_menu import MainMenu
 from .mixer import Handle, Mixer
 from .number import Number
 from .positional import Listener, PositionalSound
-from .screens import Screen
+from .screens import Screen, joined
 from .settings import (
     BoolSetting,
     ListSetting,
@@ -86,5 +86,6 @@ __all__ = [
     "Synth",
     "TextBox",
     "Timer",
+    "joined",
     "register_footsteps",
 ]
