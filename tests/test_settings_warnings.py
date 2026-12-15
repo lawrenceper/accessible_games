@@ -192,9 +192,7 @@ def test_every_missing_setting_is_named_when_a_name_is_garbled(tmp_path):
 
 def test_a_garbled_name_doesnt_call_on_change(tmp_path):
     changes = []
-    speed = SliderSetting(
-        "Enemy speed", 1, 10, 1, default=5, on_change=changes.append
-    )
+    speed = SliderSetting("Enemy speed", 1, 10, 1, default=5, on_change=changes.append)
     speed.set_value(9, notify=False)
     load(tmp_path, {"xyz": 1}, [speed])
     assert changes == []
@@ -256,7 +254,9 @@ def test_a_garbled_name_is_restored_from_the_backup(tmp_path):
 
 def test_several_restored_settings_are_named_together(tmp_path):
     saved(tmp_path, Enemy_speed=8, Auto_run=True)
-    settings = load(tmp_path, {"Difficulty": "normal", "Enemy speed": "x", "Auto run": 4})
+    settings = load(
+        tmp_path, {"Difficulty": "normal", "Enemy speed": "x", "Auto run": 4}
+    )
     assert settings.problem("Cave Run") == (
         "The Enemy speed and Auto run settings couldn't be read, "
         "so their last saved values were brought back"
@@ -313,9 +313,7 @@ def test_a_good_file_ignores_the_backup(tmp_path):
 
 def test_restoring_doesnt_call_on_change(tmp_path):
     changes = []
-    speed = SliderSetting(
-        "Enemy speed", 1, 10, 1, default=5, on_change=changes.append
-    )
+    speed = SliderSetting("Enemy speed", 1, 10, 1, default=5, on_change=changes.append)
     (tmp_path / "settings.backup.json").write_text(json.dumps({"Enemy speed": 8}))
     load(tmp_path, "{not json", [speed])
     assert speed.value == 8
