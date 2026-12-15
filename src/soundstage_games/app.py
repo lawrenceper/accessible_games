@@ -532,9 +532,7 @@ class App:
         if isinstance(self.top, SettingsDialog):
             self.sounds.play("ui.nothing")
             return
-        self.push(
-            SettingsDialog(self.title, self.settings, self.soundstage_settings)
-        )
+        self.push(SettingsDialog(self.title, self.settings, self.soundstage_settings))
 
     # ---------- the screen stack ----------
 

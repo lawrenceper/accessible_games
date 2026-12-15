@@ -346,7 +346,9 @@ def test_on_change_is_not_called_when_nothing_changes():
 
 def test_reset_calls_on_change():
     changes = []
-    setting = ListSetting("voice", ["a", "b"], on_change=lambda s: changes.append(s.value))
+    setting = ListSetting(
+        "voice", ["a", "b"], on_change=lambda s: changes.append(s.value)
+    )
     setting.increase()
     setting.reset()
     assert changes == ["b", "a"]

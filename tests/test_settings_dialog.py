@@ -437,7 +437,11 @@ def open_over_a_game(app):
 
 @pytest.mark.parametrize(
     ("name", "bus"),
-    [("Effects volume", "effects"), ("Ambience volume", "ambience"), ("Music volume", "music")],
+    [
+        ("Effects volume", "effects"),
+        ("Ambience volume", "ambience"),
+        ("Music volume", "music"),
+    ],
 )
 def test_a_volume_change_rings_a_bell_on_its_bus_while_paused(app, name, bus):
     open_over_a_game(app)
