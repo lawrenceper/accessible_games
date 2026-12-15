@@ -89,12 +89,12 @@ class UISoundsScreen(Screen):
         return self.entries[self.position]
 
     def say_current(self) -> None:
-        """Say the current sound's caption, name and position."""
+        """Say the current sound's caption if it has one, then its name
+        and position."""
         entry = self.current
-        self.speak(
-            f"{entry.caption}, {entry.name}, "
-            f"{Number(self.position + 1)} of {Number(len(self.entries))}"
-        )
+        position = f"{Number(self.position + 1)} of {Number(len(self.entries))}"
+        parts = [entry.caption, entry.name, position]
+        self.speak(", ".join(part for part in parts if part))
 
 
 if __name__ == "__main__":

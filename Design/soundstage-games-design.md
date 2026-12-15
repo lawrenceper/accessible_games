@@ -358,17 +358,45 @@ Speech settings: if the player changes speech rate or voice mid-recording, the e
 
 Idea for later: since spoken lines and sound captions are both time-stamped events, the recorder could also write a subtitle file next to the WAV, so a YouTube upload gets accurate captions for free.
 
+## Devices, microphone and recording output (phase ten, decided December 14, 2026)
+
+This part is mostly for streamers, YouTubers and podcasters demoing games for blind players. Every game built on the framework gets this accessible recorder and its device settings for free.
+
+Output devices: the player can pick which speakers or headphones the game plays through, and can pick more than one at once, up to three. For example, a streamer plays over their headphones and over a virtual audio cable like BlackHole on macOS at the same time, so their streaming or recording software gets the game's sound while they still hear it.
+
+Microphone: the player can pick an input device for recording. "No microphone" is always one of the choices whenever recording, so nobody has to use a microphone. Microphone capture goes through the sounddevice library under the hood.
+
+Device choices are never remembered (decided): every launch starts fresh, on purpose. If a player picks BlackHole by accident and hears nothing, they can just relaunch the game. On launch, the output is always the system default and the microphone is always "No microphone". These are the only settings in the dialog that aren't saved.
+
+Microphone pass-through: the game can send the live microphone on to another output device, for setups that record in another app like Audacity. Turning it on first gives a safety warning about using speakers, since a microphone near speakers can feed back. If echo or very loud sound is detected anyway, the game stops capturing the microphone, so feedback can't build up.
+
+Recording files: alongside the full mix with everything in it, the recorder saves one separate file each for game sounds, speech, and the live microphone, so they can be lined up and mixed again in an app like Audacity. Every file is the same length and lines up. The spoken watermark comes at the start, so in the separate files the game sounds and the microphone are delayed by the watermark's length, to line up with the mix.
+
+The watermark: as well as the game's title and artist, the spoken watermark says the game's license, like MIT, GPL version 3 or later, or a proprietary license. This comes from the license the game passes to the App.
+
+Output format: a setting picks the format every recording file is saved in. The choices are WAV 32-bit float, WAV 24-bit, WAV 16-bit, FLAC with maximum compression (compression level eight under the hood), FLAC with medium compression (level six), and FLAC with low compression (level four). Unlike the devices, this setting is saved. FLAC only stores whole-number samples (up to 24 bits), so FLAC files are saved as 24-bit, and the limiter has to keep the mix below full scale before converting.
+
 ## Keys and input
 
 The framework defines its own key names (like up, down, enter, escape, space, letters and numbers) so games never see pygame key codes. A central keymap lets players rebind keys later.
 
-Settings key (decided in 0.6.1): Command plus Comma on macOS, or Control plus Comma on Windows and Linux, opens the Soundstage settings dialog from any screen. This is the framework's own settings (speech, buses, captions, text-only mode, sound theme and so on), shared by every game, not a game's own settings. If a GameArea or Console is running, the game pauses first, the same as opening Settings from the pause menu, and closing the settings dialog returns to wherever the player was.
+Settings key (decided in 0.6.1): Command plus Comma on macOS, or Control plus Comma on Windows and Linux, opens the settings dialog from any screen. If a GameArea or Console is running, the game pauses first, the same as opening Settings from the pause menu, and closing the settings dialog returns to wherever the player was. As built (December 14, 2026), it opens the one settings dialog, which holds the game's settings and Soundstage's together (see Settings and saving). Pressing it again while the dialog is open does nothing but play the nothing sound.
 
 Key repeat (decided December 11, 2026): holding a key does nothing extra for the first second. After that, it repeats every 0.25 seconds. Once it has been repeating for 5 seconds, it speeds up to every 0.125 seconds, so long lists scroll faster the longer the key is held. In menus, repeated moves still play their sounds, the move click and the wrap sound, but don't speak each item. Only when the player lets go of the key is the item they landed on spoken, so held arrows never pile up speech. Built December 11, 2026: only the last key pressed repeats, lone modifiers never repeat, and repeats stop if the window loses focus. Menus repeat only Up, Down and first letters, so holding Enter or Escape can't choose or close twice.
 
 ## Settings and saving
 
 A framework-level settings.json file, kept in a hidden .soundstage folder in the player's home folder, stores speech rate, volume, bus volumes, verbosity, caption view and sound caption settings, text-only mode, the sound theme, and the Console's history and output limits, shared across every game built on the framework so players set them once. The same .soundstage folder also holds the sound cache (see the Sound Kit). Games can also store their own settings.json and save data through a simple helper.
+
+Game settings (decided December 14, 2026): a game lists its settings when it makes its App, as ListSetting, SliderSetting and BoolSetting, and the framework does the rest. It loads them at startup, shows them in the settings dialog, and saves them to the game's own file in the .soundstage folder, under games and the game's title. A game reads a value with app.settings["Difficulty"]. A setting's name is both what the player hears and its key in the file. Each setting can have a hint, a group, and an on_change function that's called whenever its value changes, but not when the file is loaded at startup, since the game hasn't started yet.
+
+The settings dialog (decided December 14, 2026): there's one settings dialog, SettingsDialog, holding the game's settings first and Soundstage's after. Games never build it. A BoolSetting becomes a checkbox, a SliderSetting a slider and a ListSetting a combo box. Settings are sorted into groups, and a game's settings without a group go in a group named after the game. Settings is in the main menu and the pause menu, just before Quit. Changes are heard right away. OK saves both files and says "Settings saved". Cancel or Escape puts every setting back the way it was when the dialog opened. A file that's missing or broken just leaves the defaults, and a file that can't be saved says "Settings couldn't be saved" instead of crashing. Files are written to a temporary file first and then swapped in, so a crash can't leave a half-written settings file.
+
+Soundstage's settings as built (December 14, 2026): the Audio group has effects, ambience, music and interface volume sliders, which move 10 percent a press, and Mono assist (off, even and depth). The Menus and dialogs group has Wrap sound, Control hints and Hint delay. Hint delay is a combo box with half a second, 0.8 seconds (the default, the wait from before the setting), and 1, 1.5, 2 and 3 seconds. It replaced each object's own hint wait. The Captions group has Caption view and Sound captions.
+
+Volume bell (decided December 14, 2026): opening settings over a running game pauses the game's sounds, so the effects, ambience and music sliders would make no sound there. While a game is paused, moving one of those sliders rings a short bell on that bus, so the player hears how loud it is now. The bells are named ui.volume.effects, ui.volume.ambience and ui.volume.music, have no caption, and aren't in Learn game sounds. The interface volume slider doesn't need one, since its own tick plays on the interface bus. Cancel doesn't ring, since the dialog closes first and the game's own sounds come back at the old volume. The SOUNDSTAGE_CAPTIONS and SOUNDSTAGE_MONO_ASSIST environment variables still override the saved settings for one run. Headless games, like tests, don't read or write settings files unless given a folder.
+
+Mute speech stays out of the settings dialog (decided December 14, 2026). With live changes, checking it would silence the dialog the player is in, and a saved mute could start a game in total silence. It waits for F3 and text-only mode. Speech rate, voice and volume need new Speaker code on every platform, so they're a separate job.
 
 ## Testing and working with Claude Code
 
@@ -398,6 +426,8 @@ Phase eight: a sample card game built only from menus and dialogs, to prove the 
 
 Phase nine: port the Recorder from the accessible survival game, with the changes listed in the Recorder section.
 
+Phase ten: output device and microphone selection, playing on up to three devices at once, microphone pass-through with its feedback safety, separate recording files for sounds, speech and the microphone, the license in the watermark, and the output format setting. See Devices, microphone and recording output.
+
 ## Open questions summary
 
-Every open question from 0.6 was decided in 0.6.1, along with new ones about footstep captions, fast Console output, control hint timing and the mute speech key. Nothing is open right now.
+Every open question from 0.6 was decided in 0.6.1, along with new ones about footstep captions, fast Console output, control hint timing and the mute speech key.

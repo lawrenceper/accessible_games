@@ -34,8 +34,6 @@ class AccessibleObject:
     descriptive_value = Typed(str)
     # E.G. "Press Enter to activate the menu item", "use the arrow keys to change the value"
     hint = Typed(str)
-    # how long to wait before announcing the hint
-    hint_wait_time = Typed(float)
 
     def __init__(
         self,
@@ -43,7 +41,6 @@ class AccessibleObject:
         role: str,
         descriptive_value: str = "",
         hint: str = "",
-        hint_wait_time: float = 0.8,
     ) -> None:
         """
         Make an accessible object with no parent and no children.
@@ -52,8 +49,8 @@ class AccessibleObject:
             name: What the object is called, like "Play Music".
             role: What kind of thing it is, like "checkbox".
             descriptive_value: Its value in words, like "checked".
-            hint: How to use it, spoken after a pause.
-            hint_wait_time: Seconds to wait before speaking the hint.
+            hint: How to use it, spoken after a pause. The pause is the
+                player's Hint delay setting.
         """
 
         self.name = name
@@ -63,7 +60,6 @@ class AccessibleObject:
         if not isinstance(type(self).descriptive_value, property):
             self.descriptive_value = descriptive_value
         self.hint = hint
-        self.hint_wait_time = hint_wait_time
         self.parent: AccessibleObject | None = None
         self._children: list[AccessibleObject] = []
 
@@ -190,7 +186,7 @@ class MenuItem(AccessibleObject):
                 Enter on it, or None to do nothing.
             hint: How to use it, spoken after a pause.
             **traits: Any other AccessibleObject setting, like
-                hint_wait_time.
+                descriptive_value.
         """
 
         super().__init__(name, "menu item", hint=hint, **traits)
@@ -211,7 +207,7 @@ class Submenu(MenuItem):
             menu: The Menu it opens.
             hint: How to use it, spoken after a pause.
             **traits: Any other AccessibleObject setting, like
-                hint_wait_time.
+                descriptive_value.
         """
 
         super().__init__(name, hint=hint, **traits)
@@ -226,7 +222,9 @@ class FocusHints:
 
     The countdown starts once the object has finished being read, and
     the hint is only spoken if the screen is still on top with the same
-    object focused, so fast arrowing or tabbing never hears hints. A
+    object focused, so fast arrowing or tabbing never hears hints. How
+    long it waits is the player's Hint delay setting, and turning off
+    the Control hints setting stops hints coming by themselves. A
     screen using this needs app, focused and a _hint_timer that starts
     as None.
     """
@@ -239,7 +237,8 @@ class FocusHints:
         countdown starts once the item has finished being read."""
         self._cancel_hint()
         item = self.focused
-        if item is None or not item.hint:
+        delay = self.app.hint_delay
+        if item is None or not item.hint or delay is None:
             return
 
         def speak_hint() -> None:
@@ -248,9 +247,7 @@ class FocusHints:
             if self.app.top is self and self.focused is item:
                 self.speak(item.hint, interrupt=False)
 
-        self._hint_timer = self.app.after(
-            item.hint_wait_time, speak_hint, after_speech=True
-        )
+        self._hint_timer = self.app.after(delay, speak_hint, after_speech=True)
 
     def _cancel_hint(self) -> None:
         """Stop the waiting hint timer, if there is one."""
@@ -273,8 +270,8 @@ class Menu(FocusHints, Screen, AccessibleObject):
         Escape           the same (a main menu ignores both)
 
     Opening says "{title} menu" and the first item. The item's hint, if it
-    has one, comes hint_wait_time seconds after the item has finished being
-    read, but only if the player is still there, so fast arrowing never
+    has one, comes after the player's Hint delay once the item has finished
+    being read, but only if the player is still there, so fast arrowing never
     hears hints.
 
     Holding Up, Down or a letter repeats it (see keys.KeyRepeat). Each repeat
@@ -476,7 +473,7 @@ class Menu(FocusHints, Screen, AccessibleObject):
             speak: Whether to speak the item now.
         """
         wrapped = index % len(self._children)
-        sound = "ui.menu.move" if wrapped == index else "ui.menu.wrap"
+        sound = self.app.move_sound(wrapped != index, "ui.menu.move")
         self._focus(wrapped, sound, speak)
 
     def jump_to_letter(self, letter: str, speak: bool = True) -> None:
@@ -492,7 +489,7 @@ class Menu(FocusHints, Screen, AccessibleObject):
         for step in range(1, count + 1):
             index = (self.index + step) % count
             if self._children[index].name.lower().startswith(letter.lower()):
-                sound = "ui.menu.move" if index > self.index else "ui.menu.wrap"
+                sound = self.app.move_sound(index <= self.index, "ui.menu.move")
                 self._focus(index, sound, speak)
                 return
         self.app.sounds.play("ui.nothing")

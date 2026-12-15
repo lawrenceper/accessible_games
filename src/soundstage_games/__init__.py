@@ -34,6 +34,14 @@ from .mixer import Handle, Mixer
 from .number import Number
 from .positional import Listener, PositionalSound
 from .screens import Screen
+from .settings import (
+    BoolSetting,
+    ListSetting,
+    Setting,
+    Settings,
+    SliderSetting,
+)
+from .settings_dialog import SettingsDialog
 from .sound_tutorial import SoundTutorial
 from .sounds import SoundRegistry
 from .speech import HIGH, LOW, NORMAL, URGENT, Speaker
@@ -46,6 +54,7 @@ __all__ = [
     "URGENT",
     "AccessibleObject",
     "App",
+    "BoolSetting",
     "Button",
     "Checkbox",
     "ComboBox",
@@ -56,6 +65,7 @@ __all__ = [
     "Group",
     "Handle",
     "KeyEvent",
+    "ListSetting",
     "Listener",
     "MainMenu",
     "Menu",
@@ -64,7 +74,11 @@ __all__ = [
     "Number",
     "PositionalSound",
     "Screen",
+    "Setting",
+    "Settings",
+    "SettingsDialog",
     "Slider",
+    "SliderSetting",
     "SoundRegistry",
     "SoundTutorial",
     "Speaker",

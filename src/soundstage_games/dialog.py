@@ -255,7 +255,8 @@ class Dialog(FocusHints, Screen, AccessibleObject):
     def move_to(self, index: int, speak: bool = True) -> None:
         """
         Focus the control at index, wrapping past either end. Plays
-        ui.focus.move, or ui.menu.wrap when it wraps.
+        ui.focus.move, or ui.menu.wrap when it wraps and the Wrap sound
+        setting is on.
 
         Args:
             index: The control to focus, counting from 0.
@@ -264,7 +265,7 @@ class Dialog(FocusHints, Screen, AccessibleObject):
 
         wrapped = index % len(self.controls)
         self.index = wrapped
-        self.app.sounds.play("ui.focus.move" if wrapped == index else "ui.menu.wrap")
+        self.app.sounds.play(self.app.move_sound(wrapped != index, "ui.focus.move"))
         if speak:
             self._landed_silently = False
             self.speak(self._describe(self.focused))

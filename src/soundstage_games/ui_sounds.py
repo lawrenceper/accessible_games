@@ -368,6 +368,29 @@ def nothing(synth: Synth, seed: int) -> np.ndarray:
 # ---------- registering them ----------
 
 
+def volume_sample(synth: Synth, seed: int) -> np.ndarray:
+    """
+    A clear bell ringing out, played on a bus when its volume slider
+    moves while the game is paused, so the player hears how loud that
+    bus is now.
+
+    Args:
+        synth: The Synth.
+        seed: Not used, since every bell is the same.
+
+    Returns:
+        The wave.
+    """
+
+    return finish(synth, synth.bell(BASE, 0.6, decay=7, brightness=0.3), 0.5)
+
+
+# The buses a volume slider's sample bell can play on, each registered
+# as ui.volume.{bus}. The ui bus has none, since its slider's own tick
+# already plays on it.
+VOLUME_SAMPLE_BUSES = ("effects", "ambience", "music")
+
+
 def register_ui_sounds(sounds: SoundRegistry) -> None:
     """
     Register every built-in interface sound on the ui bus.
@@ -536,3 +559,14 @@ def register_ui_sounds(sounds: SoundRegistry) -> None:
         "Nothing happens",
         "A soft sinking bloop, like hmm?, when a key does nothing here.",
     )
+    # The volume sample bells play on the bus they measure, not the ui
+    # bus, and have no caption, since the slider already says its value.
+    for bus in VOLUME_SAMPLE_BUSES:
+        sounds.register(
+            f"ui.volume.{bus}",
+            volume_sample,
+            description=f"A bell on the {bus} bus, when you change its volume.",
+            bus=bus,
+            builtin=True,
+            positional=False,
+        )

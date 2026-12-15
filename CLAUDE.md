@@ -83,7 +83,7 @@ Never commit .DS_Store or any gitignored file.
 
 Everything below is in src/soundstage_games/.
 
-app.py: App, which owns pygame, the window, the 60 frames a second loop, speech, the mixer, sounds, captions, timers (after, Timers), the clipboard (copy_text, paste_text) and the screen stack (push, pop, pop_through). It also has headless mode and press, hold and release for tests.
+app.py: App, which owns pygame, the window, the 60 frames a second loop, speech, the mixer, sounds, captions, settings (settings, soundstage_settings, open_settings), timers (after, Timers), the clipboard (copy_text, paste_text) and the screen stack (push, pop, pop_through). It also has headless mode and press, hold and release for tests.
 
 keys.py: KeyEvent, translate (pygame keys to framework names, with any other key that types a character named by that character, like "/") and KeyRepeat.
 
@@ -97,7 +97,7 @@ controls.py: Control, Group, Button, Checkbox, ComboBox, Slider and TextBox (whi
 
 dialog.py: Dialog, with built-in OK and Cancel buttons that stay last.
 
-main_menu.py: MainMenu, the menu games start on, with built-in Learn game sounds and Quit kept last. App.run warns when a game starts on anything else.
+main_menu.py: MainMenu, the menu games start on, with built-in Learn game sounds, Settings and Quit kept last. App.run warns when a game starts on anything else.
 
 game_area.py: GameArea and its PauseMenu.
 
@@ -111,7 +111,7 @@ cache.py: SoundCache, which saves rendered recipes as .npz files in ~/.soundstag
 
 positional.py: Listener, place() and PositionalSound.
 
-ui_sounds.py: the built-in ui.* interface sounds.
+ui_sounds.py: the built-in ui.* interface sounds, plus the ui.volume.* bells, which play on the bus a volume slider changes.
 
 footstep_sounds.py and footsteps.py: the 15 built-in footstep surfaces and the Footsteps class.
 
@@ -119,7 +119,13 @@ sound_tutorial.py: SoundTutorial, the automatic "Learn game sounds" menu.
 
 captions.py: Captions, the optional on-screen caption view.
 
-number.py: Number. typed.py: Typed. settings.py: a first draft of settings and slider_stops, not wired into App yet.
+settings.py: Setting, ListSetting, SliderSetting, BoolSetting, Settings (one JSON file, looked up by name) and slider_stops. Games pass their settings to App(settings=[...]) and read them with app.settings["Name"].
+
+soundstage_settings.py: Soundstage's own shared settings (volumes, mono assist, wrap sound, hints, captions), in app.soundstage_settings. App._apply_setting makes each change heard.
+
+settings_dialog.py: SettingsDialog, the one settings dialog, with the game's settings first and Soundstage's after. Changes are live, OK saves and Cancel undoes. App.open_settings and primary plus comma open it.
+
+number.py: Number. typed.py: Typed.
 
 examples/ has one playable demo per feature. tools/ has check_speech_driver.py (used by CI) and speech_event_demo.py.
 
@@ -139,7 +145,7 @@ ui bus sounds are never captioned, and screens that override announce must accep
 
 ## Not built yet
 
-HelpReader, Console, settings wiring and the settings key, F1, F2 and F3, the rest of mono assist (callouts, sonar, chimes), and the Recorder. See the roadmap in the design doc.
+HelpReader, Console, speech settings (rate, voice and volume), F1, F2 and F3, the rest of mono assist (callouts, sonar, chimes), the Recorder, and output device and microphone selection. See the roadmap in the design doc.
 
 ## Continuous testing
 

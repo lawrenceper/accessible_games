@@ -73,7 +73,7 @@ def test_update_runs_every_frame(app):
 def test_escape_opens_the_pause_menu(app, area):
     app.press("escape")
     assert app.top.title == "Pause"
-    assert app.speaker.last == "Pause menu. Resume. Menu item. One of two"
+    assert app.speaker.last == "Pause menu. Resume. Menu item. One of three"
 
 
 def test_the_game_stops_updating_while_paused(app):
@@ -123,12 +123,12 @@ def test_left_arrow_does_not_resume_from_the_pause_menu(app, area):
     assert app.top.title == "Pause"
 
 
-def test_game_pause_items_come_between_resume_and_quit(app, area):
+def test_game_pause_items_come_between_resume_and_settings(app, area):
     saved = []
     area.add_pause_item("Save game", lambda item: saved.append(True))
     app.press("escape")
     names = [item.name for item in app.top.items]
-    assert names == ["Resume", "Save game", "Quit to main menu"]
+    assert names == ["Resume", "Save game", "Settings", "Quit to main menu"]
     app.press("down")
     app.press("enter")
     assert saved == [True]

@@ -263,7 +263,7 @@ def test_coming_back_from_a_game_screen_says_the_item(app, main):
 def hinted(app):
     menu = Menu("Hints")
     menu.add_item("First", hint="Press Enter to start")
-    menu.add_item("Second", hint="Press Enter to stop", hint_wait_time=0.5)
+    menu.add_item("Second", hint="Press Enter to stop")
     menu.add_item("Third")
     app.push(menu)
     return menu
@@ -281,7 +281,7 @@ def test_moving_away_cancels_the_hint(app, hinted):
     app.press("down")
     app.step(0.4)
     assert "Press Enter to start" not in app.speaker.history
-    app.step(0.2)
+    app.step(0.5)
     assert app.speaker.last == "Press Enter to stop"
 
 

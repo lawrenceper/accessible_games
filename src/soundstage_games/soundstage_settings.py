@@ -1,0 +1,144 @@
+"""
+Soundstage's own settings, shared by every game built on the framework.
+
+They live in settings.json in the .soundstage folder in the player's
+home folder, so a player sets them once for every game. The App loads
+them at startup and makes each change heard right away (see
+App._apply_setting). The settings dialog shows them after the game's own
+settings, in the Audio, Menus and dialogs, and Captions groups.
+
+Speech rate, voice and volume, mute, text-only mode and the sound theme
+aren't here yet.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from .number import Number
+from .settings import BoolSetting, ListSetting, Settings, SliderSetting
+
+# The settings' names, which are also their keys in settings.json.
+EFFECTS_VOLUME = "Effects volume"
+AMBIENCE_VOLUME = "Ambience volume"
+MUSIC_VOLUME = "Music volume"
+INTERFACE_VOLUME = "Interface volume"
+MONO_ASSIST = "Mono assist"
+WRAP_SOUND = "Wrap sound"
+CONTROL_HINTS = "Control hints"
+HINT_DELAY = "Hint delay"
+CAPTION_VIEW = "Caption view"
+SOUND_CAPTIONS = "Sound captions"
+
+# Which mixer bus each volume setting turns up and down.
+VOLUME_BUSES = {
+    EFFECTS_VOLUME: "effects",
+    AMBIENCE_VOLUME: "ambience",
+    MUSIC_VOLUME: "music",
+    INTERFACE_VOLUME: "ui",
+}
+
+# Seconds a control hint can wait. 0.8 was the wait before the setting.
+HINT_DELAYS = [0.5, 0.8, 1, 1.5, 2, 3]
+DEFAULT_HINT_DELAY = 0.8
+
+
+def seconds_label(seconds: float) -> str:
+    """
+    Say a number of seconds in words.
+
+    Args:
+        seconds: How many seconds.
+
+    Returns:
+        Words like "one second" or "zero point five seconds".
+    """
+
+    unit = "second" if seconds == 1 else "seconds"
+    return f"{Number(seconds)} {unit}"
+
+
+def soundstage_settings(path: str | Path | None = None) -> Settings:
+    """
+    Make Soundstage's own settings, all at their defaults.
+
+    Args:
+        path: The settings.json file they save to and load from, or
+            None for no file.
+
+    Returns:
+        The settings, in the order the settings dialog shows them.
+    """
+
+    audio = "Audio"
+    menus = "Menus and dialogs"
+    captions = "Captions"
+    volumes = [
+        SliderSetting(
+            name,
+            0,
+            100,
+            10,
+            default=100,
+            scale=100,
+            hint=f"How loud {bus_words} sounds are.",
+            group=audio,
+        )
+        for name, bus_words in (
+            (EFFECTS_VOLUME, "the game's effect"),
+            (AMBIENCE_VOLUME, "background and ambience"),
+            (MUSIC_VOLUME, "music"),
+            (INTERFACE_VOLUME, "menu and dialog"),
+        )
+    ]
+    return Settings(
+        [
+            *volumes,
+            ListSetting(
+                MONO_ASSIST,
+                ["off", "even", "depth"],
+                labels=["Off", "Even", "Depth"],
+                hint=(
+                    "Plays every sound in both ears, for one ear, hearing "
+                    "loss or one speaker. Even keeps every sound the same "
+                    "loudness. Depth keeps a little of where sounds are."
+                ),
+                group=audio,
+            ),
+            BoolSetting(
+                WRAP_SOUND,
+                default=True,
+                hint="Plays a sound when a menu or dialog wraps to the other end.",
+                group=menus,
+            ),
+            BoolSetting(
+                CONTROL_HINTS,
+                default=True,
+                hint="Speaks how to use each item after a pause.",
+                group=menus,
+            ),
+            ListSetting(
+                HINT_DELAY,
+                HINT_DELAYS,
+                default=DEFAULT_HINT_DELAY,
+                labels=[seconds_label(seconds) for seconds in HINT_DELAYS],
+                hint="How long to wait before speaking a hint.",
+                group=menus,
+            ),
+            BoolSetting(
+                CAPTION_VIEW,
+                hint=(
+                    "Shows what's spoken in large text in the game window, "
+                    "for sighted helpers and players who read."
+                ),
+                group=captions,
+            ),
+            BoolSetting(
+                SOUND_CAPTIONS,
+                default=True,
+                hint="Describes sounds in the caption view, like closed captions.",
+                group=captions,
+            ),
+        ],
+        path,
+    )

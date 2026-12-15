@@ -235,20 +235,24 @@ def make_settings():
     )
 
 
-def test_settings_cursor_starts_on_the_first_setting():
+def test_settings_look_up_values_by_name():
     settings = make_settings()
-    assert settings.current.name == "voice"
+    assert settings["voice"] == "Alex"
+    assert settings["volume"] == 70
+    assert settings["hints"] is True
 
 
-def test_settings_cursor_moves_and_wraps_both_ways():
+def test_settings_get_returns_the_setting_itself():
     settings = make_settings()
-    settings.increase()
-    assert settings.current.name == "volume"
-    settings.increase()
-    settings.increase()
-    assert settings.current.name == "voice"
-    settings.decrease()
-    assert settings.current.name == "hints"
+    assert settings.get("volume").name == "volume"
+    assert "volume" in settings
+    assert "speed" not in settings
+    assert len(settings) == 3
+
+
+def test_settings_unknown_name_is_a_key_error():
+    with pytest.raises(KeyError, match="speed"):
+        make_settings()["speed"]
 
 
 def test_settings_to_dict():
@@ -317,3 +321,131 @@ def test_settings_load_uses_defaults_for_bad_values(tmp_path):
     settings.settings[2].toggle()
     settings.load(path)
     assert settings.to_dict() == {"voice": "Alex", "volume": 70, "hints": True}
+
+
+# on_change, labels, groups and restoring
+
+
+def test_on_change_is_called_when_the_value_changes():
+    changes = []
+    setting = BoolSetting("hints", on_change=lambda s: changes.append(s.value))
+    setting.toggle()
+    setting.toggle()
+    assert changes == [True, False]
+
+
+def test_on_change_is_not_called_when_nothing_changes():
+    changes = []
+    setting = SliderSetting(
+        "volume", 0, 100, 10, default=100, on_change=lambda s: changes.append(s)
+    )
+    setting.increase()
+    setting.set_value(100)
+    assert changes == []
+
+
+def test_reset_calls_on_change():
+    changes = []
+    setting = ListSetting("voice", ["a", "b"], on_change=lambda s: changes.append(s.value))
+    setting.increase()
+    setting.reset()
+    assert changes == ["b", "a"]
+
+
+def test_list_setting_labels_default_to_the_options_in_words():
+    setting = ListSetting("delay", [0.5, 1])
+    assert setting.labels == ["0.5", "1"]
+
+
+def test_list_setting_label_follows_the_value():
+    setting = ListSetting("mode", ["off", "even"], labels=["Off", "Even"])
+    setting.increase()
+    assert setting.label == "Even"
+    assert setting.index == 1
+
+
+def test_list_setting_needs_one_label_per_option():
+    with pytest.raises(ValueError, match="label"):
+        ListSetting("mode", ["off", "even"], labels=["Off"])
+
+
+def test_list_setting_default_must_be_an_option():
+    with pytest.raises(ValueError, match="default"):
+        ListSetting("mode", ["off", "even"], default="loud")
+
+
+def test_list_setting_stores_the_option_for_a_matching_number():
+    setting = ListSetting("delay", [0.5, 1.0, 2.0])
+    setting.set_value(1)
+    assert setting.value == 1.0
+    assert isinstance(setting.value, float)
+
+
+def test_settings_have_a_group_and_hint():
+    setting = BoolSetting("Auto run", hint="Run without Shift.", group="Controls")
+    assert setting.group == "Controls"
+    assert setting.hint == "Run without Shift."
+
+
+def test_settings_names_must_be_unique():
+    with pytest.raises(ValueError, match="volume"):
+        Settings([BoolSetting("volume"), BoolSetting("volume")])
+
+
+def test_restore_puts_values_back():
+    settings = make_settings()
+    before = settings.to_dict()
+    settings.get("volume").increase()
+    settings.get("hints").toggle()
+    settings.restore(before)
+    assert settings.to_dict() == before
+
+
+def test_save_and_load_use_the_path_given_at_the_start(tmp_path):
+    path = tmp_path / "deep" / "folder" / "settings.json"
+    settings = Settings([BoolSetting("hints")], path)
+    settings.get("hints").toggle()
+    settings.save()
+    again = Settings([BoolSetting("hints")], path)
+    again.load()
+    assert again["hints"] is True
+
+
+def test_save_leaves_no_temporary_file(tmp_path):
+    path = tmp_path / "settings.json"
+    Settings([BoolSetting("hints")], path).save()
+    assert [p.name for p in tmp_path.iterdir()] == ["settings.json"]
+
+
+def test_save_and_load_without_a_path_do_nothing(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    settings = Settings([BoolSetting("hints")])
+    settings.save()
+    settings.load()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_load_ignores_json_that_isnt_an_object(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text("[1, 2, 3]")
+    settings = make_settings()
+    settings.load(path)
+    assert settings["volume"] == 70
+
+
+def test_load_ignores_a_file_that_isnt_text(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_bytes(b"\xff\xfe\x00bad")
+    settings = make_settings()
+    settings.load(path)
+    assert settings["voice"] == "Alex"
+
+
+def test_load_doesnt_call_on_change(tmp_path):
+    changes = []
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"hints": True}))
+    settings = Settings([BoolSetting("hints", on_change=changes.append)], path)
+    settings.load()
+    assert settings["hints"] is True
+    assert changes == []

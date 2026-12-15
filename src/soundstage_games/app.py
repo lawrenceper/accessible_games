@@ -27,6 +27,7 @@ app.sounds.play. The registry makes every sound when the game starts.
 from __future__ import annotations
 
 import os
+import re
 import sys
 import time
 import warnings
@@ -41,11 +42,23 @@ from .captions import Captions
 from .footsteps import register_footsteps
 from .keys import KeyEvent, KeyRepeat, translate
 from .main_menu import MainMenu
-from .mixer import CHANNELS, DEFAULT_SAMPLE_RATE, MONO_MODES, Mixer
+from .mixer import CHANNELS, DEFAULT_GLIDE, DEFAULT_SAMPLE_RATE, MONO_MODES, Mixer
+from .settings import Setting, Settings
+from .settings_dialog import SettingsDialog
 from .sounds import SoundRegistry
+from .soundstage_settings import (
+    CAPTION_VIEW,
+    CONTROL_HINTS,
+    HINT_DELAY,
+    MONO_ASSIST,
+    SOUND_CAPTIONS,
+    VOLUME_BUSES,
+    WRAP_SOUND,
+    soundstage_settings,
+)
 from .speech import RecordingSpeaker, default_speaker
 from .synth import Synth
-from .ui_sounds import register_ui_sounds
+from .ui_sounds import VOLUME_SAMPLE_BUSES, register_ui_sounds
 
 if TYPE_CHECKING:
     from .screens import Screen
@@ -58,9 +71,30 @@ WINDOW_SIZE = (800, 600)
 CAPTIONS_VARIABLE = "SOUNDSTAGE_CAPTIONS"
 
 # Setting this environment variable to even or depth turns on mono
-# assist's mono mixdown in that mode for any game, until the settings
-# menu has the mono assist setting.
+# assist's mono mixdown in that mode for any game, for this run only,
+# whatever the settings say.
 MONO_ASSIST_VARIABLE = "SOUNDSTAGE_MONO_ASSIST"
+
+# The hidden folder in the player's home folder holding Soundstage's
+# settings.json, each game's settings and the sound cache.
+SOUNDSTAGE_FOLDER = Path.home() / ".soundstage"
+
+
+def folder_name(title: str) -> str:
+    """
+    Turn a game's title into a folder name, like "cave-run" for
+    "Cave Run!".
+
+    Args:
+        title: The game's title.
+
+    Returns:
+        Lowercase letters and digits joined by dashes, or "game" if
+        the title has none.
+    """
+
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "game"
+
 
 # Played the moment a game has loaded, on every platform, so the player
 # knows it's running even before the first words are spoken.
@@ -252,6 +286,8 @@ class App:
         channels: int = CHANNELS,
         captions: bool | None = None,
         mono_assist: str | None = None,
+        settings: list[Setting] | None = None,
+        settings_folder: str | Path | None = None,
     ) -> None:
         """
         title, artist, copyright and license describe the game, which
@@ -273,18 +309,30 @@ class App:
         surface that isn't registered is still registered the moment
         Footsteps uses it.
 
+        settings are the game's own settings (see settings.py). They're
+        loaded from the game's settings file now, shown in the settings
+        dialog, and read with app.settings["Name"]. Soundstage's own
+        settings, shared by every game, are in app.soundstage_settings
+        (see soundstage_settings.py), and are loaded and put to work now.
+
+        settings_folder is where settings files live: Soundstage's in
+        settings.json, and the game's in games/{title}/settings.json,
+        with the title in lowercase words joined by dashes. Left as
+        None, it's ~/.soundstage, except headless games (tests) don't
+        read or write settings files unless given a folder.
+
         captions says whether the window shows the caption view (see
-        captions.py). Left as None, it's on only if the SOUNDSTAGE_CAPTIONS
-        environment variable is 1. Captions are collected either way, in
-        app.captions.
+        captions.py). Left as None, it follows the Caption view setting,
+        unless the SOUNDSTAGE_CAPTIONS environment variable is 1, which
+        turns it on. Captions are collected either way, in app.captions.
 
         mono_assist is mono assist's mode: "off" for stereo, or "even" or
         "depth" for sound that's the same in both ears (see MONO_MODES
         in mixer.py and Design/mono_assist.md; the spoken callouts, sonar
-        and chimes come later). Left as None, it follows the
-        SOUNDSTAGE_MONO_ASSIST environment variable, and is off if that
-        isn't even or depth. Games and demos can change it later with
-        app.mixer.set_mono.
+        and chimes come later). Left as None, it follows the Mono assist
+        setting, unless the SOUNDSTAGE_MONO_ASSIST environment variable
+        is even or depth. Either way, it's changed for this run, and
+        saved only if the player presses OK in the settings dialog.
 
         Args:
             title: The game's name, also the window title.
@@ -305,7 +353,11 @@ class App:
             captions: Whether to show the caption view, or None to
                 follow the SOUNDSTAGE_CAPTIONS environment variable.
             mono_assist: "off", "even" or "depth", or None to follow
-                the SOUNDSTAGE_MONO_ASSIST environment variable.
+                the setting or the SOUNDSTAGE_MONO_ASSIST environment
+                variable.
+            settings: The game's own settings, or None for none.
+            settings_folder: Where settings files live, or None for the
+                default.
         """
 
         self.title = title
@@ -318,9 +370,7 @@ class App:
         self._clipboard = ""
         self.fps = fps
 
-        if captions is None:
-            captions = os.environ.get(CAPTIONS_VARIABLE, "") == "1"
-        self.captions = Captions(visible=captions)
+        self.captions = Captions()
         # What the window last showed, so it's only drawn again when
         # something changed.
         self._painted: tuple[bool, str, int] | None = None
@@ -331,11 +381,7 @@ class App:
         if speaker is not None:
             speaker.listeners.append(self.captions.add_speech)
         self.mixer = Mixer(sample_rate, channels)
-        if mono_assist is None:
-            mono_assist = os.environ.get(MONO_ASSIST_VARIABLE, "").strip().lower()
-            if mono_assist not in MONO_MODES:
-                mono_assist = "off"
-        self.mixer.set_mono(mono_assist, fade=0)
+        self._load_settings(settings or [], settings_folder, captions, mono_assist)
         self.synth = Synth(sample_rate)
         cache = None
         if cache_folder is not None or not headless:
@@ -358,6 +404,137 @@ class App:
         self._clock: pygame.time.Clock | None = None
         self._run_loop: Any = None
         self._last_frame = 0.0
+
+    # ---------- settings ----------
+
+    def _load_settings(
+        self,
+        game_settings: list[Setting],
+        folder: str | Path | None,
+        captions: bool | None,
+        mono_assist: str | None,
+    ) -> None:
+        """
+        Load Soundstage's and the game's settings, let the captions and
+        mono_assist arguments and environment variables override them for
+        this run, and put Soundstage's settings to work.
+
+        Args:
+            game_settings: The game's own settings.
+            folder: Where settings files live, or None for the default.
+            captions: The captions argument to App.
+            mono_assist: The mono_assist argument to App.
+        """
+
+        if folder is None and not self.headless:
+            folder = SOUNDSTAGE_FOLDER
+        shared_path = game_path = None
+        if folder is not None:
+            shared_path = Path(folder) / "settings.json"
+            game_path = (
+                Path(folder) / "games" / folder_name(self.title) / "settings.json"
+            )
+        self.soundstage_settings = soundstage_settings(shared_path)
+        self.soundstage_settings.load()
+        self.settings = Settings(game_settings, game_path)
+        self.settings.load()
+
+        if captions is None and os.environ.get(CAPTIONS_VARIABLE, "") == "1":
+            captions = True
+        if captions is not None:
+            self.soundstage_settings.get(CAPTION_VIEW).set_value(captions)
+        if mono_assist is None:
+            mono_assist = os.environ.get(MONO_ASSIST_VARIABLE, "").strip().lower()
+        if mono_assist in MONO_MODES:
+            self.soundstage_settings.get(MONO_ASSIST).set_value(mono_assist)
+
+        for setting in self.soundstage_settings:
+            self._apply_setting(setting, at_once=True)
+            setting.on_change = self._apply_setting
+
+    def _apply_setting(self, setting: Setting, at_once: bool = False) -> None:
+        """
+        Make one of Soundstage's settings heard: turn a bus up or down,
+        change mono assist, or show or hide captions. While a game is
+        paused, its sounds are too, so a volume change also rings a
+        bell on that bus to show how loud it is now. Settings the
+        framework reads when it needs them, like Hint delay, need
+        nothing here.
+
+        Args:
+            setting: The setting that changed.
+            at_once: True to jump instead of gliding or fading, at
+                startup.
+        """
+
+        name = setting.name
+        if name in VOLUME_BUSES:
+            bus = VOLUME_BUSES[name]
+            glide = 0 if at_once else DEFAULT_GLIDE
+            self.mixer.set_bus_volume(bus, setting.scaled, glide)
+            if not at_once and bus in VOLUME_SAMPLE_BUSES and self.game_paused:
+                self.sounds.play(f"ui.volume.{bus}")
+        elif name == MONO_ASSIST:
+            if at_once:
+                self.mixer.set_mono(setting.value, fade=0)
+            else:
+                self.mixer.set_mono(setting.value)
+        elif name == CAPTION_VIEW:
+            if setting.value:
+                self.captions.show()
+            else:
+                self.captions.hide()
+        elif name == SOUND_CAPTIONS:
+            self.captions.sound_captions = setting.value
+
+    @property
+    def game_paused(self) -> bool:
+        """True while a game on the stack is paused, like when its pause
+        menu or the settings dialog is open on top of it."""
+        return any(getattr(screen, "paused", False) for screen in self.screens)
+
+    @property
+    def hint_delay(self) -> float | None:
+        """
+        Seconds a control hint waits after its item is read, from the
+        Hint delay setting, or None when the player turned hints off.
+        """
+
+        if not self.soundstage_settings[CONTROL_HINTS]:
+            return None
+        return float(self.soundstage_settings[HINT_DELAY])
+
+    def move_sound(self, wrapped: bool, sound: str) -> str:
+        """
+        Pick the sound for moving focus: ui.menu.wrap when it wrapped
+        past an end and the Wrap sound setting is on, or else the
+        screen's usual move sound.
+
+        Args:
+            wrapped: Whether the move wrapped past an end.
+            sound: The usual move sound, like "ui.menu.move".
+
+        Returns:
+            The registered sound's name.
+        """
+
+        if wrapped and self.soundstage_settings[WRAP_SOUND]:
+            return "ui.menu.wrap"
+        return sound
+
+    def open_settings(self) -> None:
+        """
+        Open the settings dialog on top of whatever is showing. A game
+        underneath pauses its sounds while it's open, the same as for
+        its pause menu. Does nothing if it's already open.
+        """
+
+        if isinstance(self.top, SettingsDialog):
+            self.sounds.play("ui.nothing")
+            return
+        self.push(
+            SettingsDialog(self.title, self.settings, self.soundstage_settings)
+        )
 
     # ---------- the screen stack ----------
 
@@ -543,7 +720,9 @@ class App:
         Send a KeyEvent through the framework.
 
         Control on its own silences speech from anywhere, like a real
-        screen reader. Everything else goes to the top screen. A fresh
+        screen reader. Command plus Comma on macOS, or Control plus
+        Comma elsewhere, opens the settings dialog from anywhere.
+        Everything else goes to the top screen. A fresh
         press (not a repeat) also becomes the key that repeats if held.
 
         Args:
@@ -555,6 +734,9 @@ class App:
             self.held_keys.add(event.key)
         if event.key == "control":
             self.speaker.silence()
+            return
+        if event.key == "comma" and event.primary and not event.repeat:
+            self.open_settings()
             return
         if self.top is not None:
             self.top.handle_key(event)

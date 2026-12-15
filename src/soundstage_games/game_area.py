@@ -40,7 +40,7 @@ What the game gets:
     the player's footsteps (see footsteps.py).
 
 Escape and pausing: by default, Escape pauses the game and opens a
-pause menu with Resume and Quit. While paused, on_update, game timers
+pause menu with Resume, Settings and Quit. While paused, on_update, game timers
 and footsteps stop, and every sound on the effects, ambience and music
 buses pauses where it is, then carries on when the game resumes. Menu
 sounds still play. Pressing Escape again in the pause menu quits, so a
@@ -332,7 +332,7 @@ class GameArea(Screen):
     ) -> None:
         """
         Add a game's own item to the pause menu, like Save Game. Game
-        items come between Resume and Quit.
+        items come between Resume and Settings.
 
         Args:
             name: The item's name.
@@ -352,6 +352,7 @@ class GameArea(Screen):
             if item.parent is not None:
                 item.parent.remove_child(item)
             menu.add_child(item)
+        menu.add_item("Settings", lambda item: self.app.open_settings())
         quit_name = (
             "Quit to main menu" if self.app.screens[0] is not self else "Quit game"
         )

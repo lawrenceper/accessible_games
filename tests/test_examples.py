@@ -105,3 +105,25 @@ def test_dialog_demo_saves_and_cancels(load_example):
     assert app.speaker.last.startswith("Settings saved")
     assert demo.settings["Player name"] == "Sam"
     assert demo.settings["Music"] is False
+
+
+def test_settings_demo_music_follows_the_settings(load_example):
+    demo = load_example("settings_demo")
+    app = demo.app
+    app.start()
+    app.push(demo.menu)
+    assert demo.music is not None and demo.music.is_playing
+    primary = {"command": True} if sys.platform == "darwin" else {"control": True}
+    app.press("comma", **primary)
+    assert app.speaker.last.startswith("Settings dialog. Settings demo group")
+    app.press("tab")
+    app.press("tab")
+    assert app.top.focused.name == "Background music"
+    app.press("space")
+    assert demo.music is None
+    app.press("escape")
+    assert app.settings["Background music"] is True
+    assert demo.music is not None and demo.music.is_playing
+    app.press("enter")
+    app.press("d")
+    assert app.speaker.last == "Difficulty: Normal"

@@ -4,11 +4,12 @@ built in.
 
 A game adds its own items, like Start game, and the MainMenu keeps its
 built-in items after them, always last: Learn game sounds when the game
-has sounds of its own, then Quit. Help and Settings will join them when
-the HelpReader and the settings dialog are built.
+has sounds of its own, then Settings, then Quit. Help will join them
+when the HelpReader is built.
 
 App.run warns when a game starts on anything else, since every player
-should find Learn game sounds and Quit in the same place in every game.
+should find Learn game sounds, Settings and Quit in the same place in
+every game.
 """
 
 from __future__ import annotations
@@ -43,7 +44,8 @@ class MainMenu(Menu):
     item. One of three".
 
     The built-in items always stay after the game's own, however many
-    are added: Learn game sounds (a SoundTutorial) and then Quit. Learn
+    are added: Learn game sounds (a SoundTutorial), Settings (the
+    SettingsDialog) and then Quit. Learn
     game sounds appears when the game registered sounds of its own,
     unless learn_sounds says otherwise. Quit ends the game. Like any
     bottom menu, Escape and Left Arrow do nothing, so a game can't be
@@ -75,14 +77,21 @@ class MainMenu(Menu):
             self.tutorial,
             hint="Press Enter to hear every sound in the game.",
         )
+        self.settings_item = MenuItem(
+            "Settings",
+            lambda item: self.app.open_settings(),
+            hint="Press Enter to change the game's settings and Soundstage's.",
+        )
         self.quit_item = MenuItem("Quit", self.quit_game)
-        # Added the plain way, since this class's add_child keeps it last.
+        # Added the plain way, since this class's add_child keeps them last.
+        super().add_child(self.settings_item)
         super().add_child(self.quit_item)
 
     @property
     def built_in_items(self) -> list[AccessibleObject]:
         """The built-in items the menu holds right now, in order."""
-        return [item for item in (self.learn_item, self.quit_item) if item.parent]
+        items = (self.learn_item, self.settings_item, self.quit_item)
+        return [item for item in items if item.parent]
 
     def add_child(self, child: AccessibleObject) -> AccessibleObject:
         """
@@ -114,9 +123,10 @@ class MainMenu(Menu):
         if wanted is None:
             wanted = has_game_sounds(self.app)
         if wanted and self.learn_item.parent is None:
-            self.remove_child(self.quit_item)
-            super().add_child(self.learn_item)
-            super().add_child(self.quit_item)
+            for item in (self.settings_item, self.quit_item):
+                self.remove_child(item)
+            for item in (self.learn_item, self.settings_item, self.quit_item):
+                super().add_child(item)
         elif not wanted and self.learn_item.parent is self:
             self.remove_child(self.learn_item)
         super().on_pushed()

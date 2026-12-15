@@ -43,8 +43,35 @@ def app():
     game.shutdown()
 
 
+VOLUME_SAMPLES = ["ui.volume.effects", "ui.volume.ambience", "ui.volume.music"]
+
+
 def ui_entries(app):
-    return [e for e in app.sounds.entries() if e.name.startswith("ui.")]
+    """Every ui sound on the ui bus, leaving out the volume sample bells."""
+    return [
+        e
+        for e in app.sounds.entries()
+        if e.name.startswith("ui.") and e.name not in VOLUME_SAMPLES
+    ]
+
+
+def test_volume_samples_play_on_their_own_bus_without_a_caption(app):
+    for name in VOLUME_SAMPLES:
+        entry = app.sounds.entry(name)
+        assert entry.builtin
+        assert entry.bus == name.split(".")[-1]
+        assert entry.caption == ""
+        assert entry.description.endswith(".")
+
+
+def test_volume_samples_arent_in_the_sound_tutorial(app):
+    from soundstage_games import SoundTutorial
+
+    app.start()
+    tutorial = SoundTutorial()
+    app.push(tutorial)
+    names = [entry.name for entry in tutorial.chosen_entries()]
+    assert not set(VOLUME_SAMPLES) & set(names)
 
 
 def test_every_ui_sound_is_registered(app):
@@ -129,7 +156,7 @@ def test_ui_sounds_demo_walks_the_list(app):
 
     app.start()
     app.push(UISoundsScreen())
-    count = Number(len(EXPECTED))
+    count = Number(len(EXPECTED) + len(VOLUME_SAMPLES))
     assert f"{count} sounds" in app.speaker.history[-1]
     app.press("down")
     assert app.speaker.last.startswith(f"Menu move, ui.menu.move, two of {count}")
@@ -138,8 +165,21 @@ def test_ui_sounds_demo_walks_the_list(app):
     app.press("d")
     assert "tick" in app.speaker.last
     app.press("end")
-    assert app.speaker.last.startswith("Nothing happens")
+    assert app.speaker.last.startswith("ui.volume.music")
     app.press("down")
     assert f"{count} of {count}" in app.speaker.last
     app.press("home")
     assert app.speaker.last.startswith("Game ready")
+
+
+def test_ui_sounds_demo_names_a_bell_without_a_caption(app):
+    sys.path.insert(0, str(Path(__file__).parent.parent / "examples"))
+    try:
+        from ui_sounds_demo import UISoundsScreen
+    finally:
+        sys.path.pop(0)
+
+    app.start()
+    app.push(UISoundsScreen())
+    app.press("end")
+    assert app.speaker.last.startswith("ui.volume.music, twenty-five of")

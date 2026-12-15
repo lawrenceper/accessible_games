@@ -452,7 +452,7 @@ class ComboBox(Control):
             self.app.sounds.play("ui.nothing")
             return
         self.selected = wrapped
-        self.app.sounds.play("ui.combo.change" if wrapped == index else "ui.menu.wrap")
+        self.app.sounds.play(self.app.move_sound(wrapped != index, "ui.combo.change"))
         self._changed(speak)
 
     def jump_to_letter(self, letter: str) -> None:

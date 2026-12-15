@@ -25,14 +25,14 @@ def add_game_sound(app):
 # ---------- built-in items ----------
 
 
-def test_a_new_main_menu_has_just_quit(app):
-    assert names(MainMenu()) == ["Quit"]
+def test_a_new_main_menu_has_settings_and_quit(app):
+    assert names(MainMenu()) == ["Settings", "Quit"]
 
 
 def test_the_title_defaults_to_main(app):
     menu = MainMenu()
     app.push(menu)
-    assert app.speaker.last == "Main menu. Quit. Menu item. One of one"
+    assert app.speaker.last == "Main menu. Settings. Menu item. One of two"
 
 
 def test_a_main_menu_can_have_its_own_title(app):
@@ -44,18 +44,19 @@ def test_game_items_go_before_quit(app):
     menu = MainMenu()
     menu.add_item("Start game")
     menu.add_item("About")
-    assert names(menu) == ["Start game", "About", "Quit"]
+    assert names(menu) == ["Start game", "About", "Settings", "Quit"]
 
 
 def test_submenus_go_before_quit_too(app):
     menu = MainMenu()
     menu.add_submenu("Options", Menu("Options"))
-    assert names(menu) == ["Options", "Quit"]
+    assert names(menu) == ["Options", "Settings", "Quit"]
 
 
 def test_quit_ends_the_game(app):
     menu = MainMenu()
     app.push(menu)
+    app.press("end")
     app.press("enter")
     assert not app.running
 
@@ -64,7 +65,7 @@ def test_positions_count_the_built_in_items(app):
     menu = MainMenu()
     menu.add_item("Start game")
     app.push(menu)
-    assert app.speaker.last == "Main menu. Start game. Menu item. One of two"
+    assert app.speaker.last == "Main menu. Start game. Menu item. One of three"
 
 
 # ---------- Learn game sounds ----------
@@ -74,7 +75,7 @@ def test_no_learn_item_without_game_sounds(app):
     menu = MainMenu()
     menu.add_item("Start game")
     app.push(menu)
-    assert names(menu) == ["Start game", "Quit"]
+    assert names(menu) == ["Start game", "Settings", "Quit"]
 
 
 def test_learn_item_appears_when_the_game_has_sounds(app):
@@ -82,7 +83,7 @@ def test_learn_item_appears_when_the_game_has_sounds(app):
     menu = MainMenu()
     menu.add_item("Start game")
     app.push(menu)
-    assert names(menu) == ["Start game", "Learn game sounds", "Quit"]
+    assert names(menu) == ["Start game", "Learn game sounds", "Settings", "Quit"]
 
 
 def test_learn_item_is_a_submenu_to_a_tutorial(app):
@@ -105,14 +106,14 @@ def test_learn_item_opens_the_tutorial(app):
 def test_learn_sounds_true_always_lists_it(app):
     menu = MainMenu(learn_sounds=True)
     app.push(menu)
-    assert names(menu) == ["Learn game sounds", "Quit"]
+    assert names(menu) == ["Learn game sounds", "Settings", "Quit"]
 
 
 def test_learn_sounds_false_never_lists_it(app):
     add_game_sound(app)
     menu = MainMenu(learn_sounds=False)
     app.push(menu)
-    assert names(menu) == ["Quit"]
+    assert names(menu) == ["Settings", "Quit"]
 
 
 def test_items_added_after_opening_still_go_before_the_built_ins(app):
@@ -120,7 +121,7 @@ def test_items_added_after_opening_still_go_before_the_built_ins(app):
     menu = MainMenu()
     app.push(menu)
     menu.add_item("Continue")
-    assert names(menu) == ["Continue", "Learn game sounds", "Quit"]
+    assert names(menu) == ["Continue", "Learn game sounds", "Settings", "Quit"]
 
 
 def test_coming_back_from_the_tutorial_keeps_one_learn_item(app):
