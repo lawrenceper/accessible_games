@@ -20,11 +20,13 @@ Only edit this file or anything in Design/ when asked, or when a rule, command o
 
 Games never import pygame. Only the Engine layer (app.py, keys.py, mixer.py and captions.py) touches pygame. If a game would need pygame, that's a gap in the framework to fill.
 
-Speech goes through a Speaker, never straight to pyttsx3 or speech-dispatcher. speak(text) interrupts by default, and interrupt=False queues.
+Speech goes through a Speaker, never straight to pyttsx3 or speech-dispatcher. speak(text) interrupts by default, and interrupt=False queues. Control calls speaker.skip(), which stops the current sentence and drops waiting speech but keeps waiting mono assist callouts.
 
 Keys reach screens as KeyEvents with plain names like "up", "enter", "page down", "f1", letters and digits, never pygame codes.
 
 Games register sounds with app.sounds.register and play them by name. They never call mixer.load.
+
+Games name things for mono assist with area.track(name, x, y, priority) or play_at(..., callout=name, priority=...), priority 1 to 5. They never speak callouts themselves.
 
 Every number the framework or a game speaks goes through Number, so it's spoken in words, like f"{Number(3)} of {Number(7)}".
 
@@ -87,9 +89,9 @@ app.py: App, which owns pygame, the window, the 60 frames a second loop, speech,
 
 keys.py: KeyEvent, translate (pygame keys to framework names, with any other key that types a character named by that character, like "/") and KeyRepeat.
 
-screens.py: Screen, the base for everything on the stack, and joined().
+screens.py: Screen, the base for everything on the stack, with where_am_i() for F2, and joined().
 
-speech.py: Speaker, with the keyed and prioritized queue (LOW, NORMAL, HIGH, URGENT) and listeners. Also Pyttsx3Speaker (macOS and Windows), SpeechDispatcherSpeaker (Linux, speaking SSIP over a socket), RecordingSpeaker (tests) and default_speaker().
+speech.py: Speaker, with the keyed and prioritized queue (LOW, NORMAL, HIGH, URGENT, and CALLOUT plus 1 to 5 for mono assist callouts), skip() and listeners. Also Pyttsx3Speaker (macOS and Windows), SpeechDispatcherSpeaker (Linux, speaking SSIP over a socket), RecordingSpeaker (tests) and default_speaker().
 
 accessible_object.py: AccessibleObject and the object tree, plus MenuItem, Submenu, Menu and FocusHints.
 
@@ -99,11 +101,15 @@ dialog.py: Dialog, with built-in OK and Cancel buttons that stay last.
 
 main_menu.py: MainMenu, the menu games start on, with built-in Learn game sounds, Settings and Quit kept last. App.run warns when a game starts on anything else.
 
-game_area.py: GameArea and its PauseMenu.
+game_area.py: GameArea (with track, play_at, area.mono and F2) and its PauseMenu.
 
 synth.py: Synth, the sound building blocks.
 
-mixer.py: Mixer, Handle, Glide, buses, panning, muffled copies and the mono mixdown (MONO_MODES).
+mixer.py: Mixer, Handle, Glide, buses (ui, effects, footsteps, ambience, music), panning, muffled copies and the mono mixdown (MONO_MODES).
+
+mono_assist.py: MonoAssist and NamedSource: direction zones, time to contact, callouts with the one second cooldown, into-view chimes, the front sonar and F2's readout.
+
+mono_sounds.py: the built-in mono.sonar ping and mono.chime.1 to 5.
 
 sounds.py: SoundRegistry (app.sounds), which registers and plays sounds by name, including play_at.
 
@@ -111,17 +117,17 @@ cache.py: SoundCache, which saves rendered recipes as .npz files in ~/.soundstag
 
 positional.py: Listener, place() and PositionalSound.
 
-ui_sounds.py: the built-in ui.* interface sounds, plus the ui.volume.* bells, which play on the bus a volume slider changes.
+ui_sounds.py: the built-in ui.* interface sounds, plus the ui.volume.* samples (a bell, or a footstep for footsteps), which play on the bus a volume slider changes.
 
-footstep_sounds.py and footsteps.py: the 15 built-in footstep surfaces and the Footsteps class.
+footstep_sounds.py and footsteps.py: the 15 built-in footstep surfaces, on the footsteps bus and made louder to match its 70 percent default, and the Footsteps class.
 
-sound_tutorial.py: SoundTutorial, the automatic "Learn game sounds" menu.
+sound_tutorial.py: SoundTutorial, the automatic "Learn game sounds" menu, which adds the mono assist sounds last while mono assist is on.
 
 captions.py: Captions, the optional on-screen caption view.
 
 settings.py: Setting, ListSetting, SliderSetting, BoolSetting, Settings (one JSON file plus a backup that restores broken settings, looked up by name) and slider_stops. Games pass their settings to App(settings=[...]) and read them with app.settings["Name"].
 
-soundstage_settings.py: Soundstage's own shared settings (volumes, mono assist, wrap sound, hints, captions), in app.soundstage_settings. App._apply_setting makes each change heard.
+soundstage_settings.py: Soundstage's own shared settings (volumes including footsteps, mono assist and its warning time, wrap sound, hints, captions), in app.soundstage_settings. App._apply_setting makes each change heard.
 
 settings_dialog.py: SettingsDialog, the one settings dialog, with the game's settings first and Soundstage's after. Changes are live, OK saves and Cancel undoes. App.open_settings and primary plus comma open it.
 
@@ -145,7 +151,7 @@ ui bus sounds are never captioned, and screens that override announce must accep
 
 ## Not built yet
 
-HelpReader, Console, speech settings (rate, voice and volume), F1, F2 and F3, the rest of mono assist (callouts, sonar, chimes), the Recorder, and output device and microphone selection. See the roadmap in the design doc.
+HelpReader, Console, speech settings (rate, voice and volume), F1 and F3, the Recorder, and output device and microphone selection. See the roadmap in the design doc.
 
 ## Continuous testing
 
