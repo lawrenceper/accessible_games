@@ -43,6 +43,7 @@ from .footsteps import register_footsteps
 from .keys import KeyEvent, KeyRepeat, translate
 from .main_menu import MainMenu
 from .mixer import CHANNELS, DEFAULT_GLIDE, DEFAULT_SAMPLE_RATE, MONO_MODES, Mixer
+from .mono_sounds import register_mono_sounds
 from .screens import joined
 from .settings import Setting, Settings
 from .settings_dialog import SettingsDialog
@@ -390,6 +391,7 @@ class App:
         self.sounds = SoundRegistry(self.mixer, self.synth, cache, game_name=title)
         self.sounds.on_caption = self.captions.add_sound
         register_ui_sounds(self.sounds)
+        register_mono_sounds(self.sounds)
         if footsteps is None:
             footsteps = not headless
         if footsteps:
@@ -728,9 +730,11 @@ class App:
         """
         Send a KeyEvent through the framework.
 
-        Control on its own silences speech from anywhere, like a real
-        screen reader. Command plus Comma on macOS, or Control plus
-        Comma elsewhere, opens the settings dialog from anywhere.
+        Control on its own stops speech from anywhere, like a real
+        screen reader, though waiting mono assist callouts are still
+        spoken (see Speaker.skip). F2 asks the top screen where the
+        player is. Command plus Comma on macOS, or Control plus Comma
+        elsewhere, opens the settings dialog from anywhere.
         Everything else goes to the top screen. A fresh
         press (not a repeat) also becomes the key that repeats if held.
 
@@ -742,7 +746,10 @@ class App:
             self.key_repeat.press(event)
             self.held_keys.add(event.key)
         if event.key == "control":
-            self.speaker.silence()
+            self.speaker.skip()
+            return
+        if event.key == "f2" and not event.repeat and self.top is not None:
+            self.top.where_am_i()
             return
         if event.key == "comma" and event.primary and not event.repeat:
             self.open_settings()

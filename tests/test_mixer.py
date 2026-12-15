@@ -295,8 +295,9 @@ def test_new_sound_starts_at_its_levels(app, mixer):
 
 
 def test_every_bus_exists(mixer):
+    # Footsteps start at their setting's default, 70 percent.
     for bus in BUSES:
-        assert mixer.bus_volume(bus) == 1.0
+        assert mixer.bus_volume(bus) == (0.7 if bus == "footsteps" else 1.0)
 
 
 def test_looping_sound_keeps_playing(app, mixer):

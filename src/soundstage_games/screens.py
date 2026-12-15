@@ -122,6 +122,14 @@ class Screen:
 
         self.speak(joined(prefix, self.title))
 
+    def where_am_i(self) -> None:
+        """
+        Answer F2, the "where am I?" key, by saying the screen's title.
+        A GameArea adds mono assist's view of what's around.
+        """
+
+        self.speak(self.title)
+
     def handle_key(self, event: KeyEvent) -> bool:
         """
         Respond to a KeyEvent. Return True if the key was used.

@@ -37,6 +37,7 @@ from .mixer import DEFAULT_GLIDE
 
 if TYPE_CHECKING:
     from .mixer import Handle
+    from .mono_assist import NamedSource
 
 # How far away a sound can be heard, in the game's own distance units
 # (squares, metres, whatever the game uses), unless the game says.
@@ -212,6 +213,9 @@ class PositionalSound:
         self.volume = volume
         self.hearing_distance = hearing_distance
         self.placement = place(listener, x, y, hearing_distance)
+        # The named thing mono assist watches for this sound, if the
+        # game gave it a callout name. It moves and stops with the sound.
+        self.source: NamedSource | None = None
 
     @property
     def is_playing(self) -> bool:
@@ -228,6 +232,8 @@ class PositionalSound:
         """
 
         self.x, self.y = x, y
+        if self.source is not None:
+            self.source.move_to(x, y)
         self.update()
 
     def stop(self, fade_out: float = 0.0) -> None:
@@ -241,6 +247,8 @@ class PositionalSound:
         self.bright.stop(fade_out)
         if self.muffled is not None:
             self.muffled.stop(fade_out)
+        if self.source is not None:
+            self.source.remove()
 
     def update(self, glide: float = DEFAULT_GLIDE) -> None:
         """

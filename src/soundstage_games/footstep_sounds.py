@@ -50,8 +50,16 @@ from .synth import Synth
 KINDS = ("walk", "run", "land")
 SEEDS_PER_KIND = 1000
 
-# How loud each kind peaks, so no surface jumps out of the mix.
-PEAKS = {"walk": 0.55, "run": 0.6, "land": 0.7}
+# How loud each kind peaks, so no surface jumps out of the mix. The
+# footsteps bus starts at 70 percent (the Footsteps volume setting), so
+# steps are made louder by the same amount: at the default they sound
+# exactly as they did before the setting, and at 100 percent a landing
+# peaks at full volume without distorting.
+FOOTSTEPS_DEFAULT_VOLUME = 0.7
+PEAKS = {
+    kind: peak / FOOTSTEPS_DEFAULT_VOLUME
+    for kind, peak in {"walk": 0.55, "run": 0.6, "land": 0.7}.items()
+}
 
 # A recipe for one surface: takes the Synth and a seed, returns a wave.
 StepRecipe = Callable[[Synth, int], np.ndarray]

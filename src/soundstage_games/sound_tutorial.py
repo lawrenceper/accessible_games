@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from .accessible_object import Menu, MenuItem
+from .soundstage_settings import MONO_ASSIST
 
 if TYPE_CHECKING:
     from .mixer import Handle
@@ -77,11 +78,17 @@ class SoundTutorial(Menu):
         sounds = self.app.sounds
         if self.names is not None:
             return [sounds.entry(name) for name in self.names]
-        return [
+        chosen = [
             entry
             for entry in sounds.entries()
-            if self.include_interface or not entry.name.startswith("ui.")
+            if (self.include_interface or not entry.name.startswith("ui."))
+            and not entry.name.startswith("mono.")
         ]
+        # Mono assist's sonar and chimes come last, and only while the
+        # player has mono assist on.
+        if self.app.soundstage_settings[MONO_ASSIST] != "off":
+            chosen += [e for e in sounds.entries() if e.name.startswith("mono.")]
+        return chosen
 
     def on_pushed(self) -> None:
         """Fill in one item for each sound, then start at the top."""

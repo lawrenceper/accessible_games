@@ -67,7 +67,8 @@ def register_footsteps(sounds: SoundRegistry, *surfaces: str) -> None:
     """
     Register the built-in footsteps for some surfaces, or for every
     surface if none are named. Each surface gets a walking, running and
-    landing sound, as built-ins on the effects bus, so a game's own
+    landing sound, as built-ins on the footsteps bus (so the player's
+    Footsteps volume setting turns them up and down), and a game's own
     sound with the same name still wins.
 
         register_footsteps(app.sounds, "grass", "wood")
@@ -101,7 +102,7 @@ def register_footsteps(sounds: SoundRegistry, *surfaces: str) -> None:
                 recipe,
                 caption=caption,
                 description=description,
-                bus="effects",
+                bus="footsteps",
                 variants=STEP_VARIANTS,
                 seed=number * SEEDS_PER_KIND,
                 builtin=True,

@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from .footstep_sounds import gravel
 from .synth import Synth
 
 if TYPE_CHECKING:
@@ -385,10 +386,27 @@ def volume_sample(synth: Synth, seed: int) -> np.ndarray:
     return finish(synth, synth.bell(BASE, 0.6, decay=7, brightness=0.3), 0.5)
 
 
-# The buses a volume slider's sample bell can play on, each registered
-# as ui.volume.{bus}. The ui bus has none, since its slider's own tick
+def footsteps_sample(synth: Synth, seed: int) -> np.ndarray:
+    """
+    One step on gravel, played on the footsteps bus when its volume
+    slider moves while the game is paused, since a footstep shows how
+    loud footsteps are better than a bell.
+
+    Args:
+        synth: The Synth.
+        seed: Not used, since it's always the same step.
+
+    Returns:
+        The wave.
+    """
+
+    return gravel(synth, 0)
+
+
+# The buses a volume slider's sample can play on, each registered as
+# ui.volume.{bus}. The ui bus has none, since its slider's own tick
 # already plays on it.
-VOLUME_SAMPLE_BUSES = ("effects", "ambience", "music")
+VOLUME_SAMPLE_BUSES = ("effects", "footsteps", "ambience", "music")
 
 
 def register_ui_sounds(sounds: SoundRegistry) -> None:
@@ -562,10 +580,15 @@ def register_ui_sounds(sounds: SoundRegistry) -> None:
     # The volume sample bells play on the bus they measure, not the ui
     # bus, and have no caption, since the slider already says its value.
     for bus in VOLUME_SAMPLE_BUSES:
+        footsteps = bus == "footsteps"
         sounds.register(
             f"ui.volume.{bus}",
-            volume_sample,
-            description=f"A bell on the {bus} bus, when you change its volume.",
+            footsteps_sample if footsteps else volume_sample,
+            description=(
+                "A footstep, when you change the footsteps volume."
+                if footsteps
+                else f"A bell on the {bus} bus, when you change its volume."
+            ),
             bus=bus,
             builtin=True,
             positional=False,

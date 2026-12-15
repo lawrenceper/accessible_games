@@ -109,6 +109,7 @@ def test_game_and_built_in_sounds_get_their_own_files(tmp_path):
     names = sorted(path.name for path in tmp_path.iterdir())
     assert names == [
         "builtin-footstep.npz",
+        "builtin-mono.npz",
         "builtin-ui.npz",
         "game-sound-demo.npz",
     ]

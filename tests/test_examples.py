@@ -133,3 +133,33 @@ def test_settings_demo_music_follows_the_settings(load_example):
     app.press("enter")
     app.press("d")
     assert app.speaker.last == "Difficulty: Normal"
+
+
+def test_mono_assist_demo_calls_out_what_is_ahead(load_example):
+    demo = load_example("mono_assist_demo")
+    app = demo.app
+    app.start()
+    app.push(demo.main)
+    app.press("enter")
+    road = app.top
+    assert isinstance(road, demo.Road)
+    road.rocks.append((road.track("rock", 0, 5, priority=5), 0.0))
+    app.hold("up")
+    for _ in range(60):
+        app.step(1 / 60)
+    app.release("up")
+    assert "rock front" in " ".join(app.speaker.history)
+    app.press("f2")
+    assert app.speaker.last.endswith("Road")
+
+
+def test_mono_assist_demo_m_switches_modes(load_example):
+    demo = load_example("mono_assist_demo")
+    app = demo.app
+    app.start()
+    app.push(demo.main)
+    app.press("enter")
+    app.press("m")
+    assert app.speaker.last == "Mono assist, depth"
+    app.press("m")
+    assert app.speaker.last == "Mono assist, off"

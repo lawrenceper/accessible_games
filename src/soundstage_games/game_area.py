@@ -39,6 +39,12 @@ What the game gets:
     after(seconds, callback) for game timers, footsteps(surface) for
     the player's footsteps (see footsteps.py).
 
+    track(name, x, y, priority) names a thing for mono assist, like
+    "obstacle", and play_at(..., callout=name, priority=...) names a
+    sound's source. While the player has mono assist on, area.mono
+    calls named things out, chimes and pings its sonar (see
+    mono_assist.py). F2 says what's around, then the area's title.
+
 Escape and pausing: by default, Escape pauses the game and opens a
 pause menu with Resume, Settings and Quit. While paused, on_update, game timers
 and footsteps stop, and every sound on the effects, ambience and music
@@ -67,6 +73,7 @@ from typing import TYPE_CHECKING
 from .accessible_object import Menu, MenuItem
 from .app import Timer, Timers
 from .footsteps import Footsteps
+from .mono_assist import DEFAULT_FALLBACK_DISTANCE, MonoAssist, NamedSource
 from .positional import DEFAULT_HEARING_DISTANCE, Listener, PositionalSound
 from .screens import Screen
 
@@ -76,7 +83,7 @@ if TYPE_CHECKING:
 
 # The buses that pause along with the game. The ui bus keeps playing,
 # so the pause menu still has its sounds.
-GAME_BUSES = ("effects", "ambience", "music")
+GAME_BUSES = ("effects", "footsteps", "ambience", "music")
 
 ESCAPE_CHOICES = ("pause", "exit", "game")
 
@@ -132,6 +139,8 @@ class GameArea(Screen):
         on_update: Callable[[float], None] | None = None,
         escape: str = "pause",
         hearing_distance: float = DEFAULT_HEARING_DISTANCE,
+        warning_times: dict[str, float] | None = None,
+        fallback_distance: float = DEFAULT_FALLBACK_DISTANCE,
     ) -> None:
         """
         Make a game area.
@@ -148,6 +157,11 @@ class GameArea(Screen):
                 on_key like any other key.
             hearing_distance: How far away positional sounds fade out
                 completely, in the game's own units.
+            warning_times: Seconds before contact that mono assist
+                calls things out, for the player's "slow", "medium" and
+                "fast" warning settings, or None for 4, 2.5 and 1.25.
+            fallback_distance: Mono assist calls out anything this
+                close, even if the player isn't getting closer.
 
         Raises:
             ValueError: For an unknown escape choice.
@@ -162,6 +176,7 @@ class GameArea(Screen):
         self.escape = escape
         self.hearing_distance = hearing_distance
         self.listener = Listener()
+        self.mono = MonoAssist(self, warning_times, fallback_distance)
         self.timers = Timers()
         self.paused = False
         self._pause_items: list[MenuItem] = []
@@ -252,6 +267,8 @@ class GameArea(Screen):
         volume: float = 1.0,
         loop: bool = False,
         fade_in: float = 0.0,
+        callout: str | None = None,
+        priority: int = 3,
     ) -> PositionalSound:
         """
         Play a registered sound at a spot in the world. Its pan, volume
@@ -264,6 +281,10 @@ class GameArea(Screen):
             volume: Multiplies the registered volume.
             loop: Whether to keep playing until stopped.
             fade_in: Seconds to fade in over.
+            callout: A short name for mono assist to call it out by,
+                like "monster", or None to leave it unnamed. It's
+                watched while the sound plays.
+            priority: How serious it is for mono assist, from 1 to 5.
 
         Returns:
             The PositionalSound, to move or stop it later.
@@ -279,8 +300,29 @@ class GameArea(Screen):
             fade_in=fade_in,
             hearing_distance=self.hearing_distance,
         )
+        if callout is not None:
+            sound.source = self.track(callout, x, y, priority)
         self._positional.append(sound)
         return sound
+
+    def track(self, name: str, x: float, y: float, priority: int = 3) -> NamedSource:
+        """
+        Name a thing for mono assist, like an obstacle the game plays
+        short pings for. Move it with move_to and call remove when it's
+        gone.
+
+        Args:
+            name: What it's called out as, short, like "obstacle".
+            x: Where it is, east.
+            y: Where it is, north.
+            priority: How serious it is, from 1 to 5. 5 is spoken first
+                and gets the sonar.
+
+        Returns:
+            The NamedSource.
+        """
+
+        return self.mono.track(name, x, y, priority)
 
     def after(
         self, seconds: float, callback: Callable[[], None], after_speech: bool = False
@@ -359,6 +401,18 @@ class GameArea(Screen):
         menu.add_item(quit_name, lambda item: self.quit_game())
         self.app.push(menu)
 
+    def where_am_i(self) -> None:
+        """
+        Answer F2. With mono assist on, say everything in range with its
+        direction first, like "obstacle behind Forest", or "nothing in
+        view Forest". Otherwise just say the title.
+        """
+
+        if self.mono.on:
+            self.speak(f"{self.mono.where_am_i()} {self.title}")
+        else:
+            self.speak(self.title)
+
     def quit_game(self) -> None:
         """Leave the game, closing anything on top of it too."""
         self.app.pop_through(self)
@@ -414,9 +468,16 @@ class GameArea(Screen):
         for steps in self._footsteps:
             steps.update(seconds)
         self.on_update(seconds)
-        self._positional = [sound for sound in self._positional if sound.is_playing]
+        playing = []
+        for sound in self._positional:
+            if sound.is_playing:
+                playing.append(sound)
+            elif sound.source is not None:
+                sound.source.remove()
+        self._positional = playing
         for sound in self._positional:
             sound.update()
+        self.mono.update(seconds)
         self._handles = [handle for handle in self._handles if handle.is_playing]
 
     def on_covered(self) -> None:
@@ -449,6 +510,9 @@ class GameArea(Screen):
             steps.stop()
         for sound in self._positional:
             sound.stop()
+        for source in self.mono.sources:
+            source.remove()
+        self.mono.reset()
         for handle in self._handles:
             handle.stop()
         for handle in self._paused_handles:

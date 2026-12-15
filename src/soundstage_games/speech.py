@@ -54,11 +54,17 @@ HISTORY_LIMIT = 200
 
 # How urgent a message is. Waiting messages are spoken highest first,
 # and a message with a higher priority than the sentence being spoken
-# cuts it off. Mono assist callouts will sit above all of these.
+# cuts it off.
 LOW = 0
 NORMAL = 1
 HIGH = 2
 URGENT = 3
+
+# Mono assist callouts sit in a band above all of those: a callout about
+# a priority 3 thing is spoken at CALLOUT + 3. So every callout goes
+# before game speech, and a priority 5 callout cuts off a priority 2
+# one, but never the other way round.
+CALLOUT = 10
 
 # What a message can say: text (or anything that turns into text, like a
 # Number), or a function that returns it at the moment of speaking.
@@ -187,6 +193,17 @@ class Speaker:
     def silence(self) -> None:
         """Stop talking right now and forget everything waiting."""
         self.waiting.clear()
+        self.current = None
+        self._stop()
+
+    def skip(self) -> None:
+        """
+        Stop the sentence being spoken, like pressing Control in a
+        screen reader. Waiting game speech is forgotten too, but waiting
+        mono assist callouts stay, so the next one is spoken on the next
+        frame. With nothing speaking, it does nothing.
+        """
+        self.waiting = [m for m in self.waiting if m.priority >= CALLOUT]
         self.current = None
         self._stop()
 

@@ -31,6 +31,7 @@ from .game_area import GameArea
 from .keys import KeyEvent
 from .main_menu import MainMenu
 from .mixer import Handle, Mixer
+from .mono_assist import MonoAssist, NamedSource
 from .number import Number
 from .positional import Listener, PositionalSound
 from .screens import Screen, joined
@@ -44,10 +45,11 @@ from .settings import (
 from .settings_dialog import SettingsDialog
 from .sound_tutorial import SoundTutorial
 from .sounds import SoundRegistry
-from .speech import HIGH, LOW, NORMAL, URGENT, Speaker
+from .speech import CALLOUT, HIGH, LOW, NORMAL, URGENT, Speaker
 from .synth import Synth
 
 __all__ = [
+    "CALLOUT",
     "HIGH",
     "LOW",
     "NORMAL",
@@ -71,6 +73,8 @@ __all__ = [
     "Menu",
     "MenuItem",
     "Mixer",
+    "MonoAssist",
+    "NamedSource",
     "Number",
     "PositionalSound",
     "Screen",

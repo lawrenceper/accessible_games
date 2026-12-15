@@ -43,7 +43,12 @@ def app():
     game.shutdown()
 
 
-VOLUME_SAMPLES = ["ui.volume.effects", "ui.volume.ambience", "ui.volume.music"]
+VOLUME_SAMPLES = [
+    "ui.volume.effects",
+    "ui.volume.footsteps",
+    "ui.volume.ambience",
+    "ui.volume.music",
+]
 
 
 def ui_entries(app):
@@ -182,4 +187,4 @@ def test_ui_sounds_demo_names_a_bell_without_a_caption(app):
     app.start()
     app.push(UISoundsScreen())
     app.press("end")
-    assert app.speaker.last.startswith("ui.volume.music, twenty-five of")
+    assert app.speaker.last.startswith("ui.volume.music, twenty-six of")

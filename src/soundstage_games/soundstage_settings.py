@@ -15,15 +15,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from .footstep_sounds import FOOTSTEPS_DEFAULT_VOLUME
 from .number import Number
 from .settings import BoolSetting, ListSetting, Settings, SliderSetting
 
 # The settings' names, which are also their keys in settings.json.
 EFFECTS_VOLUME = "Effects volume"
+FOOTSTEPS_VOLUME = "Footsteps volume"
 AMBIENCE_VOLUME = "Ambience volume"
 MUSIC_VOLUME = "Music volume"
 INTERFACE_VOLUME = "Interface volume"
 MONO_ASSIST = "Mono assist"
+MONO_ASSIST_WARNING = "Mono assist warning"
 WRAP_SOUND = "Wrap sound"
 CONTROL_HINTS = "Control hints"
 HINT_DELAY = "Hint delay"
@@ -33,6 +36,7 @@ SOUND_CAPTIONS = "Sound captions"
 # Which mixer bus each volume setting turns up and down.
 VOLUME_BUSES = {
     EFFECTS_VOLUME: "effects",
+    FOOTSTEPS_VOLUME: "footsteps",
     AMBIENCE_VOLUME: "ambience",
     MUSIC_VOLUME: "music",
     INTERFACE_VOLUME: "ui",
@@ -91,6 +95,24 @@ def soundstage_settings(path: str | Path | None = None) -> Settings:
             (INTERFACE_VOLUME, "menu and dialog"),
         )
     ]
+    # Footsteps come right after effects. 70 percent is how they always
+    # sounded, and turning them down helps other sounds stand out.
+    volumes.insert(
+        1,
+        SliderSetting(
+            FOOTSTEPS_VOLUME,
+            0,
+            100,
+            10,
+            default=round(FOOTSTEPS_DEFAULT_VOLUME * 100),
+            scale=100,
+            hint=(
+                "How loud your own footsteps are. Turn them down to hear "
+                "other sounds more clearly."
+            ),
+            group=audio,
+        ),
+    )
     return Settings(
         [
             *volumes,
@@ -102,6 +124,17 @@ def soundstage_settings(path: str | Path | None = None) -> Settings:
                     "Plays every sound in both ears, for one ear, hearing "
                     "loss or one speaker. Even keeps every sound the same "
                     "loudness. Depth keeps a little of where sounds are."
+                ),
+                group=audio,
+            ),
+            ListSetting(
+                MONO_ASSIST_WARNING,
+                ["slow", "medium", "fast"],
+                default="medium",
+                labels=["Slow", "Medium", "Fast"],
+                hint=(
+                    "How early mono assist tells you about things coming up. "
+                    "Slow warns earliest, fast warns latest."
                 ),
                 group=audio,
             ),

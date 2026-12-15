@@ -30,7 +30,8 @@ calls mixer.update() every frame to slide each sound a little closer.
 A glide takes DEFAULT_GLIDE seconds unless a game asks for its own
 time, and a glide of 0 jumps straight there.
 
-Buses are volume groups: ui, effects, ambience and music. Turning a bus
+Buses are volume groups: ui, effects, footsteps, ambience and music.
+Turning a bus
 down turns down every sound on it, so a player can quiet the music
 without losing important cues.
 
@@ -69,7 +70,7 @@ import pygame
 from scipy import signal
 
 DEFAULT_SAMPLE_RATE = 44100
-BUSES = ("ui", "effects", "ambience", "music")
+BUSES = ("ui", "effects", "footsteps", "ambience", "music")
 CHANNELS = 32
 HISTORY_LIMIT = 200
 # How long a volume or pan change takes to slide into place, in seconds.
