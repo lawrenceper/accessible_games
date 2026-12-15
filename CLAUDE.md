@@ -119,7 +119,7 @@ sound_tutorial.py: SoundTutorial, the automatic "Learn game sounds" menu.
 
 captions.py: Captions, the optional on-screen caption view.
 
-settings.py: Setting, ListSetting, SliderSetting, BoolSetting, Settings (one JSON file, looked up by name) and slider_stops. Games pass their settings to App(settings=[...]) and read them with app.settings["Name"].
+settings.py: Setting, ListSetting, SliderSetting, BoolSetting, Settings (one JSON file plus a backup that restores broken settings, looked up by name) and slider_stops. Games pass their settings to App(settings=[...]) and read them with app.settings["Name"].
 
 soundstage_settings.py: Soundstage's own shared settings (volumes, mono assist, wrap sound, hints, captions), in app.soundstage_settings. App._apply_setting makes each change heard.
 
