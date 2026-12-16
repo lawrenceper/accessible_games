@@ -53,6 +53,20 @@ stereo on their own, with different noise in each ear, also get a
 folded copy made when they load, since equal levels alone wouldn't
 make them mono.
 
+Indoors, a sound can bring its echo along (see reverb_loader.py). The
+echo is its own sound on a second channel, played at the same moment.
+The dry sound is panned to its spot as usual, but the echo stays
+nearly centred, leaning only ECHO_LEAN of the way toward the sound's
+side, because in a real room a sound on the left still echoes off
+every wall. The echo follows its sound's volume, pan, pausing and
+stopping, and the reverb volume (the player's Reverb volume setting)
+turns every echo up or down together.
+
+An echo rings on past the end of its sound, which is right for a sound
+played once. A looping sound's echo is folded onto the loop instead
+(see wrap_loop), so it's exactly as long and the two loop in step
+forever, instead of drifting apart.
+
 Every play is logged by name in history, so headless tests can check
 which sounds played, the same way speaker.history holds what was said.
 If the computer has no working sound device, the Mixer goes quiet
@@ -64,6 +78,7 @@ from __future__ import annotations
 import math
 from math import gcd
 from pathlib import Path
+from wave import open as open_wav
 
 import numpy as np
 import pygame
@@ -71,7 +86,9 @@ from scipy import signal
 
 DEFAULT_SAMPLE_RATE = 44100
 BUSES = ("ui", "effects", "footsteps", "ambience", "music")
-CHANNELS = 32
+# How many sounds can play at once. Indoors, each echoing sound takes
+# a second channel for its echo, and a positional one takes three.
+CHANNELS = 64
 HISTORY_LIMIT = 200
 # How long a volume or pan change takes to slide into place, in seconds.
 # Long enough to stop jumps and clicks, short enough to feel instant.
@@ -97,6 +114,19 @@ MONO_MODES = ("off", "even", "depth")
 MONO_FADE = 0.3
 # Equal power at the centre: each ear gets about 0.707 of the loudness.
 HALF_POWER = math.sqrt(0.5)
+
+# How far an echo leans toward its sound's side: 0 keeps it centred,
+# 1 pans it with the sound. A little lean lets the ear still tell which
+# side the echo comes from.
+ECHO_LEAN = 0.25
+
+# The loudest the reverb volume goes: double the usual echo.
+MAX_REVERB_VOLUME = 2.0
+
+# pygame can't turn a channel up past full, so echoes are made this much
+# louder than usual and played this much quieter. Then the reverb volume
+# can double them without hitting that ceiling.
+ECHO_BOOST = MAX_REVERB_VOLUME
 
 # One take of a sound: a WAV path, or a NumPy array.
 SoundSource = str | Path | np.ndarray
@@ -223,6 +253,60 @@ def fold(pcm: np.ndarray) -> np.ndarray | None:
     return to_stereo_int16(middle, 1, 1)
 
 
+def room_copy_name(name: str, room: str) -> str:
+    """
+    The name a sound's echoing copy for a room is loaded under (see
+    reverb_loader.py).
+
+    Args:
+        name: The sound's own name, like "footstep.walk.tile".
+        room: The room's name, like "mansion".
+
+    Returns:
+        The copy's name, like "footstep.walk.tile@mansion".
+    """
+
+    return f"{name}@{room}"
+
+
+def loop_copy_name(name: str) -> str:
+    """
+    The name an echo's folded copy for looping is loaded under.
+
+    Args:
+        name: The echo's name, like "engine@mansion".
+
+    Returns:
+        The folded copy's name, like "engine@mansion~loop".
+    """
+
+    return f"{name}~loop"
+
+
+def wrap_loop(wave: np.ndarray, length: int) -> np.ndarray:
+    """
+    Fold a wave onto a loop of length samples: cut it into pieces that
+    long and add them on top of each other. A looping sound's echo made
+    this way is exactly as long as the sound, and the ring off the end
+    of each go spills over the start of the next, the way it does in a
+    real room. (The maths name for it is circular convolution.)
+
+    Args:
+        wave: The wave, mono or stereo, with time down the first axis.
+        length: The loop's length, in samples.
+
+    Returns:
+        The folded wave, length samples long.
+    """
+
+    wave = np.asarray(wave, dtype=np.float64)
+    pieces = -(-len(wave) // length)
+    padding = [(0, pieces * length - len(wave))] + [(0, 0)] * (wave.ndim - 1)
+    wave = np.pad(wave, padding)
+    folded = wave.reshape(pieces, length, *wave.shape[1:]).sum(axis=0)
+    return np.clip(folded, -1.0, 1.0)
+
+
 def resample(wave: np.ndarray, source_rate: int, target_rate: int) -> np.ndarray:
     """
     Change a wave's sample rate without changing its pitch or length.
@@ -328,6 +412,7 @@ class Handle:
         sound: pygame.mixer.Sound | None,
         variant: int = 0,
         muffled: bool = False,
+        is_echo: bool = False,
     ) -> None:
         """
         Make a handle. Mixer.play does this; games never need to.
@@ -343,6 +428,8 @@ class Handle:
             sound: The pygame sound playing, or None.
             variant: Which take is playing, counting from 0.
             muffled: Whether it's the muffled copy.
+            is_echo: Whether it's another sound's echo, which the
+                reverb volume turns up and down.
         """
 
         self._mixer = mixer
@@ -351,6 +438,14 @@ class Handle:
         self.loop = loop
         self.variant = variant
         self.muffled = muffled
+        self.is_echo = is_echo
+        # This sound's echo, playing alongside it on its own channel
+        # indoors, or None. It follows this handle's volume, pan,
+        # pausing and stopping.
+        self.echo: Handle | None = None
+        # The handle this one's loop has to stay in step with, like a
+        # looping sound for its echo, or None.
+        self.loop_partner: Handle | None = None
         # A new sound starts right where it was asked to, with no glide.
         self._volume = Glide(max(0.0, min(1.0, volume)))
         self._pan = Glide(max(-1.0, min(1.0, pan)))
@@ -395,6 +490,8 @@ class Handle:
         """
         self._volume.set(max(0.0, min(1.0, value)), glide)
         self._apply()
+        if self.echo is not None:
+            self.echo.set_volume(value, glide)
 
     @property
     def pan(self) -> float:
@@ -415,6 +512,8 @@ class Handle:
         """
         self._pan.set(max(-1.0, min(1.0, value)), glide)
         self._apply()
+        if self.echo is not None:
+            self.echo.set_pan(value * ECHO_LEAN, glide)
 
     def stop(self, fade_out: float = 0.0) -> None:
         """
@@ -423,6 +522,8 @@ class Handle:
         Args:
             fade_out: Seconds to fade out over. 0 stops at once.
         """
+        if self.echo is not None:
+            self.echo.stop(fade_out)
         if not self.is_playing:
             return
         try:
@@ -435,6 +536,8 @@ class Handle:
 
     def pause(self) -> None:
         """Pause the sound where it is, to carry on later with resume()."""
+        if self.echo is not None:
+            self.echo.pause()
         if self.paused or not self.is_playing:
             return
         self.paused = True
@@ -445,6 +548,8 @@ class Handle:
 
     def resume(self) -> None:
         """Carry on playing a paused sound from where it stopped."""
+        if self.echo is not None:
+            self.echo.resume()
         if not self.paused:
             return
         self.paused = False
@@ -455,7 +560,7 @@ class Handle:
         except pygame.error:
             pass
 
-    def _swap_copy(self, fade: float) -> None:
+    def _swap_copy(self, fade: float, force: bool = False) -> bool:
         """
         Switch a looping sound to its stereo or folded copy after mono
         mode changes, so a wide loop like wind changes straight away
@@ -467,15 +572,22 @@ class Handle:
         nothing would be heard anyway), it starts over on its own
         channel instead.
 
+        force restarts the loop even when its copy hasn't changed, so it
+        starts again in step with a partner that did change.
+
         Args:
             fade: Seconds to crossfade over.
+            force: Whether to restart even with the same copy.
+
+        Returns:
+            True if the loop started again.
         """
 
         if not self.loop or not self.is_playing:
-            return
+            return False
         sound = self._mixer._pick(self.name, self.variant, self.muffled)
-        if sound is self._sound:
-            return
+        if sound is self._sound and not force:
+            return False
         fade_ms = int(fade * 1000)
         try:
             channel = None
@@ -489,8 +601,9 @@ class Handle:
                 self._channel.fadeout(fade_ms)
                 self._channel = channel
         except pygame.error:
-            return
+            return False
         self._sound = sound
+        return True
 
     def _step(self, seconds: float) -> None:
         """
@@ -509,6 +622,8 @@ class Handle:
         # levels here, so a sound crossing the middle keeps equal power
         # the whole way instead of dipping.
         loudness = self._volume.value * self._mixer._bus_volumes[self.bus].value
+        if self.is_echo:
+            loudness *= self._mixer._reverb_volume.value / ECHO_BOOST
         left, right = pan_volumes(self._pan.value, loudness)
         # Each mode's share of the mix, which slides between modes, so
         # switching fades instead of jumping. Usually one share is 1 and
@@ -561,6 +676,8 @@ class Mixer:
         # How much of the mix each mono mode has (stereo gets the rest).
         self._mono_shares = {"even": Glide(0.0), "depth": Glide(0.0)}
         self._bus_volumes = {bus: Glide(1.0) for bus in BUSES}
+        # How loud every echo is, next to its usual level (see ECHO_BOOST).
+        self._reverb_volume = Glide(1.0)
         self._handles: list[Handle] = []
 
     # ---------- starting and stopping ----------
@@ -635,6 +752,40 @@ class Mixer:
             self._muffled.pop(name, None)
         if self.enabled:
             self._prepare(name, sources, sample_rate)
+
+    def unload(self, name: str) -> None:
+        """
+        Forget a loaded sound, freeing its memory. Copies already playing
+        finish. Unloading a name that isn't loaded does nothing.
+
+        Args:
+            name: The sound's name.
+        """
+
+        # An echo's folded copy for looping goes with it.
+        for each in (name, loop_copy_name(name)):
+            self._sources.pop(each, None)
+            self._sounds.pop(each, None)
+            self._muffled.pop(each, None)
+            self._muffle_names.discard(each)
+            self._folded.pop((each, False), None)
+            self._folded.pop((each, True), None)
+
+    def sources(self, name: str) -> tuple[list[SoundSource], int]:
+        """
+        What a sound was loaded from, for making copies of it.
+
+        Args:
+            name: The sound's name.
+
+        Returns:
+            (its paths or arrays, one for each variant, their sample rate).
+
+        Raises:
+            KeyError: If no sound has that name.
+        """
+
+        return self._sources[name]
 
     def has(self, name: str) -> bool:
         """
@@ -783,8 +934,19 @@ class Mixer:
         self.mono_mode = mode
         for name, share in self._mono_shares.items():
             share.set(1.0 if name == mode else 0.0, fade)
-        for handle in self._playing_handles():
-            handle._swap_copy(fade)
+        handles = self._playing_handles()
+        restarted = {id(h) for h in handles if h._swap_copy(fade)}
+        # A loop and its partner, like a sound and its echo, have to start
+        # again together, or they'd play out of step from now on.
+        for handle in handles:
+            partner = handle.loop_partner
+            if partner is None or not partner.is_playing:
+                continue
+            if (id(handle) in restarted) != (id(partner) in restarted):
+                behind = partner if id(handle) in restarted else handle
+                behind._swap_copy(fade, force=True)
+                restarted.add(id(behind))
+        for handle in handles:
             handle._apply()
 
     # ---------- buses ----------
@@ -822,6 +984,26 @@ class Mixer:
         self._bus_volumes[bus].set(max(0.0, min(1.0, volume)), glide)
         for handle in self._playing_handles():
             if handle.bus == bus:
+                handle._apply()
+
+    @property
+    def reverb_volume(self) -> float:
+        """How loud echoes are, from 0 to 2, where 1 is their usual level."""
+        return self._reverb_volume.target
+
+    def set_reverb_volume(self, volume: float, glide: float = DEFAULT_GLIDE) -> None:
+        """
+        Turn every echo up or down over glide seconds, including echoes
+        already playing.
+
+        Args:
+            volume: From 0 (no echo) to 2 (double), where 1 is usual.
+            glide: Seconds to take. 0 jumps.
+        """
+
+        self._reverb_volume.set(max(0.0, min(MAX_REVERB_VOLUME, volume)), glide)
+        for handle in self._playing_handles():
+            if handle.is_echo:
                 handle._apply()
 
     def pause_buses(self, buses: tuple[str, ...]) -> list[Handle]:
@@ -886,6 +1068,7 @@ class Mixer:
 
         for glide in self._bus_volumes.values():
             glide.step(seconds)
+        self._reverb_volume.step(seconds)
         for share in self._mono_shares.values():
             share.step(seconds)
         self._handles = self._playing_handles()
@@ -905,6 +1088,7 @@ class Mixer:
         variant: int = 0,
         muffled: bool = False,
         record: bool = True,
+        room: str | None = None,
     ) -> Handle:
         """
         Play a loaded sound and return its Handle.
@@ -918,6 +1102,10 @@ class Mixer:
         so a positional sound playing its bright and muffled copies
         together is logged once, not twice.
 
+        room also plays the sound's echo for that room alongside it, if
+        one is loaded (see play_echo and reverb_loader.py). The echo is
+        handle.echo, and follows the handle.
+
         Args:
             name: The sound's name.
             bus: Which bus it plays on.
@@ -928,6 +1116,7 @@ class Mixer:
             variant: Which take to play, counting from 0.
             muffled: Whether to play the muffled copy.
             record: Whether to log the play in history.
+            room: The room whose echo to play along with it, or None.
 
         Returns:
             The Handle for the playing sound.
@@ -953,22 +1142,166 @@ class Mixer:
             del self.history[:-HISTORY_LIMIT]
 
         sound = self._pick(name, variant, muffled)
-        channel = None
-        if self.enabled and sound is not None:
-            try:
-                channel = sound.play(
-                    loops=-1 if loop else 0, fade_ms=int(fade_in * 1000)
-                )
-            except pygame.error:
-                channel = None
-
+        channel = self._start(sound, loop, fade_in)
         handle = Handle(
             self, name, bus, volume, pan, loop, channel, sound, variant, muffled
         )
+        self._keep(handle)
+        if room is not None:
+            handle.echo = self.play_echo(
+                name, room, bus, volume, pan, loop, fade_in, variant
+            )
+            if handle.echo is not None:
+                handle.echo.loop_partner = handle
+        return handle
+
+    def play_echo(
+        self,
+        name: str,
+        room: str,
+        bus: str,
+        volume: float = 1.0,
+        pan: float = 0.0,
+        loop: bool = False,
+        fade_in: float = 0.0,
+        variant: int = 0,
+    ) -> Handle | None:
+        """
+        Play a sound's echo for a room on its own channel, if one is
+        loaded (see reverb_loader.py). It's nearly centred, leaning
+        ECHO_LEAN of the way toward pan, and isn't logged in history.
+        An echo can have fewer variants than its sound, so variant
+        wraps round to fit. A looping echo plays its folded copy, the
+        same length as the sound, so the two stay in step (see
+        wrap_loop).
+
+        Args:
+            name: The sound's own name, like "door".
+            room: The room's name, like "mansion".
+            bus: The sound's bus.
+            volume: The sound's volume, from 0 to 1.
+            pan: The sound's pan; the echo leans toward it.
+            loop: Whether it loops.
+            fade_in: Seconds to fade in over.
+            variant: The sound's variant.
+
+        Returns:
+            The echo's Handle, or None if there's no echo loaded.
+        """
+
+        copy = room_copy_name(name, room)
+        if copy not in self._sources:
+            return None
+        if loop:
+            copy = self._loop_copy(name, copy)
+        variant %= self.variant_count(copy)
+        sound = self._pick(copy, variant, False)
+        channel = self._start(sound, loop, fade_in)
+        handle = Handle(
+            self,
+            copy,
+            bus,
+            volume,
+            pan * ECHO_LEAN,
+            loop,
+            channel,
+            sound,
+            variant,
+            is_echo=True,
+        )
+        self._keep(handle)
+        return handle
+
+    def _loop_copy(self, name: str, echo: str) -> str:
+        """
+        Make an echo's folded copy for looping, the first time a looping
+        sound needs it: one take for each of the sound's own takes, each
+        exactly as long as that take.
+
+        Args:
+            name: The sound's own name.
+            echo: The echo's name.
+
+        Returns:
+            The folded copy's name.
+        """
+
+        looped = loop_copy_name(echo)
+        if looped not in self._sources:
+            sources, rate = self._sources[name]
+            echoes, echo_rate = self._sources[echo]
+            waves = [
+                wrap_loop(
+                    to_stereo_int16(echoes[number % len(echoes)], echo_rate, echo_rate)
+                    / 32768.0,
+                    self._played_length(name, number, source, rate),
+                )
+                for number, source in enumerate(sources)
+            ]
+            self.load(looped, waves, echo_rate)
+        return looped
+
+    def _played_length(
+        self, name: str, variant: int, source: SoundSource, sample_rate: int
+    ) -> int:
+        """
+        How many samples one take of a sound lasts as it plays.
+
+        Args:
+            name: The sound's name.
+            variant: Which take.
+            source: The take's path or array.
+            sample_rate: The array's sample rate.
+
+        Returns:
+            Its length in samples at the Mixer's rate.
+        """
+
+        if name in self._sounds:
+            # What pygame really plays, to the very sample.
+            return len(pygame.sndarray.array(self._sounds[name][variant]))
+        if isinstance(source, (str, Path)):
+            with open_wav(str(source)) as file:
+                frames, sample_rate = file.getnframes(), file.getframerate()
+        else:
+            frames = len(source)
+        common = gcd(int(sample_rate), self.sample_rate)
+        up, down = self.sample_rate // common, int(sample_rate) // common
+        return -(-frames * up // down)
+
+    def _start(
+        self, sound: pygame.mixer.Sound | None, loop: bool, fade_in: float
+    ) -> pygame.mixer.Channel | None:
+        """
+        Start a pygame sound on a free channel.
+
+        Args:
+            sound: The pygame sound, or None if it isn't ready.
+            loop: Whether to loop it.
+            fade_in: Seconds to fade in over.
+
+        Returns:
+            The channel playing it, or None if it couldn't play.
+        """
+
+        if not self.enabled or sound is None:
+            return None
+        try:
+            return sound.play(loops=-1 if loop else 0, fade_ms=int(fade_in * 1000))
+        except pygame.error:
+            return None
+
+    def _keep(self, handle: Handle) -> None:
+        """
+        Remember a handle while it plays, so glides keep reaching it.
+
+        Args:
+            handle: The new handle.
+        """
+
         self._handles = self._playing_handles()
         if handle.is_playing:
             self._handles.append(handle)
-        return handle
 
     def stop_all(self) -> None:
         """Stop every sound at once."""

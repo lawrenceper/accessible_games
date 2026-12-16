@@ -17,6 +17,7 @@ from pathlib import Path
 
 from .footstep_sounds import FOOTSTEPS_DEFAULT_VOLUME
 from .number import Number
+from .reverb_loader import DEFAULT_MODE, MODES
 from .settings import BoolSetting, ListSetting, Settings, SliderSetting
 
 # The settings' names, which are also their keys in settings.json.
@@ -32,6 +33,8 @@ CONTROL_HINTS = "Control hints"
 HINT_DELAY = "Hint delay"
 CAPTION_VIEW = "Caption view"
 SOUND_CAPTIONS = "Sound captions"
+REVERB = "Reverb"
+REVERB_VOLUME = "Reverb volume"
 
 # Which mixer bus each volume setting turns up and down.
 VOLUME_BUSES = {
@@ -135,6 +138,35 @@ def soundstage_settings(path: str | Path | None = None) -> Settings:
                 hint=(
                     "How early mono assist tells you about things coming up. "
                     "Slow warns earliest, fast warns latest."
+                ),
+                group=audio,
+            ),
+            ListSetting(
+                REVERB,
+                list(MODES),
+                default=DEFAULT_MODE,
+                labels=["Ambience only", "Ambience and game sounds", "Off"],
+                hint=(
+                    "How indoor places echo. Ambience only echoes the "
+                    "background sounds, like a door down the hall. Ambience "
+                    "and game sounds also echoes your footsteps and the "
+                    "game's effects. Off turns echoes off."
+                ),
+                group=audio,
+            ),
+            # The slider speaks the percentage of its range, so fifty
+            # percent is the usual echo and a hundred doubles it.
+            SliderSetting(
+                REVERB_VOLUME,
+                0,
+                100,
+                10,
+                default=50,
+                scale=50,
+                hint=(
+                    "How loud echoes are indoors. Fifty percent is the usual "
+                    "echo, a hundred percent doubles it, and zero turns echoes "
+                    "off without turning off the Reverb setting."
                 ),
                 group=audio,
             ),

@@ -3,11 +3,8 @@
 import numpy as np
 import pytest
 
-from soundstage_games import App
 from soundstage_games import reverb as rv
-from soundstage_games.ambience import ROOM_STEP_VARIANTS, register_ambiences
 from soundstage_games.cache import recipe_fingerprint
-from soundstage_games.footsteps import room_step_name
 from soundstage_games.synth import Synth
 
 RATE = 44100
@@ -202,18 +199,39 @@ def test_the_cache_fingerprint_covers_the_reverb():
     assert "def impulse_response" in fingerprint
 
 
-def test_echoing_steps_ring_on_and_are_stereo():
-    app = App("Rooms", headless=True)
-    app.start()
-    try:
-        register_ambiences(app.sounds, "mansion")
-        name = room_step_name("mansion", "walk", "wood")
-        assert app.sounds.variant_count(name) == ROOM_STEP_VARIANTS
-        entry = app.sounds.entry(name)
-        wave = entry.source(app.synth, 0)
-        dry = app.sounds.entry("footstep.walk.wood").source(app.synth, 0)
-        assert wave.ndim == 2
-        assert len(wave) > len(dry) + app.synth.length(1.5)
-        assert np.max(np.abs(wave)) == pytest.approx(np.max(np.abs(dry)), rel=0.01)
-    finally:
-        app.shutdown()
+def correlation(stereo):
+    centred = stereo - stereo.mean(axis=0)
+    left, right = centred[:, 0], centred[:, 1]
+    return float((left * right).sum() / np.sqrt((left**2).sum() * (right**2).sum()))
+
+
+def test_full_width_gives_each_ear_its_own_echo():
+    ir = rv.impulse_response(RATE, 1.5, width=1.0, early=0, seed=3)
+    assert abs(correlation(ir)) < 0.15
+
+
+def test_no_width_gives_both_ears_the_same_echo():
+    ir = rv.impulse_response(RATE, 1.5, width=0.0, early=0, seed=3)
+    assert correlation(ir) == pytest.approx(1.0)
+
+
+def test_width_sets_how_alike_the_ears_are():
+    ir = rv.impulse_response(RATE, 1.5, width=0.6, early=0, seed=3)
+    assert correlation(ir) == pytest.approx(0.4, abs=0.12)
+
+
+def test_decorrelate_keeps_the_loudness():
+    noise = np.random.default_rng(1)
+    left, right = noise.normal(size=20000), noise.normal(size=20000)
+    stereo = rv.decorrelate(left, right, 0.5)
+    assert np.mean(stereo**2) == pytest.approx(np.mean(left**2), rel=0.05)
+
+
+def test_a_room_echo_on_a_footstep_is_really_stereo():
+    from soundstage_games.footstep_sounds import wood
+    from soundstage_games.reverb_loader import Room, echo
+
+    synth = Synth()
+    dry = wood(synth, 0)
+    wet = echo(synth, dry, Room(2.0, damping=0.4, predelay=0.03, mix=0.35))
+    assert correlation(wet[len(dry) :]) < 0.6

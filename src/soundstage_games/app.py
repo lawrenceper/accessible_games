@@ -53,6 +53,8 @@ from .soundstage_settings import (
     CONTROL_HINTS,
     HINT_DELAY,
     MONO_ASSIST,
+    REVERB,
+    REVERB_VOLUME,
     SOUND_CAPTIONS,
     VOLUME_BUSES,
     WRAP_SOUND,
@@ -383,13 +385,13 @@ class App:
         if speaker is not None:
             speaker.listeners.append(self.captions.add_speech)
         self.mixer = Mixer(sample_rate, channels)
-        self._load_settings(settings or [], settings_folder, captions, mono_assist)
         self.synth = Synth(sample_rate)
         cache = None
         if cache_folder is not None or not headless:
             cache = SoundCache(cache_folder)
         self.sounds = SoundRegistry(self.mixer, self.synth, cache, game_name=title)
         self.sounds.on_caption = self.captions.add_sound
+        self._load_settings(settings or [], settings_folder, captions, mono_assist)
         register_ui_sounds(self.sounds)
         register_mono_sounds(self.sounds)
         if footsteps is None:
@@ -464,7 +466,8 @@ class App:
     def _apply_setting(self, setting: Setting, at_once: bool = False) -> None:
         """
         Make one of Soundstage's settings heard: turn a bus up or down,
-        change mono assist, or show or hide captions. While the
+        change mono assist or which sounds echo indoors, or show or hide
+        captions. While the
         settings dialog is open, a volume change also plays a sample on
         that bus (a bell, or a footstep for footsteps) to show how loud
         it is now, whether it was opened from a menu or over a paused
@@ -501,6 +504,10 @@ class App:
                 self.captions.hide()
         elif name == SOUND_CAPTIONS:
             self.captions.sound_captions = setting.value
+        elif name == REVERB:
+            self.sounds.reverb.set_mode(setting.value)
+        elif name == REVERB_VOLUME:
+            self.mixer.set_reverb_volume(setting.scaled, 0 if at_once else DEFAULT_GLIDE)
 
     @property
     def game_paused(self) -> bool:
@@ -899,6 +906,9 @@ class App:
 
         self.speaker.update()
         self.mixer.update(seconds)
+        # Echoing copies made in the background start playing as soon as
+        # they're handed over (see reverb_loader.py).
+        self.sounds.reverb.update()
         self.update_timers(seconds)
         if self.top is not None:
             self.top.update(seconds)
@@ -994,6 +1004,7 @@ class App:
 
     def shutdown(self) -> None:
         """Stop speech and sound and close pygame. Safe to call more than once."""
+        self.sounds.reverb.shutdown()
         self.mixer.shutdown()
         if self._speaker is not None:
             self._speaker.shutdown()

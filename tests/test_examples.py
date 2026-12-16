@@ -184,4 +184,4 @@ def test_ambience_demo_walks_through_zones(load_example):
     assert any(name.startswith("footstep.") for name in app.mixer.history)
     app.press("left")
     app.press("left")
-    assert walk.zone == "recording studio"
+    assert walk.zone == "factory"

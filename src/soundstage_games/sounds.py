@@ -48,6 +48,13 @@ argument can turn that on or off for any sound.
 Sounds are made when the game starts, all at once, and handed to the
 Mixer. A sound registered after that is made right away. Recipes are
 kept in the sound cache (see cache.py), so the next start is quick.
+
+Indoors, sounds on the effects, footsteps and ambience buses echo like
+the room, depending on the player's Reverb setting. Their echoes are
+made in the background when they're first needed (see
+reverb_loader.py), and until they're ready the sound plays dry. Once
+ready, each echo plays alongside its sound on its own channel.
+register's reverb argument can keep any sound dry, like a long loop.
 """
 
 from __future__ import annotations
@@ -64,6 +71,7 @@ import numpy as np
 from .cache import SoundCache, file_name, recipe_fingerprint, wave_key
 from .mixer import BUSES, Handle, Mixer
 from .positional import DEFAULT_HEARING_DISTANCE, Listener, PositionalSound, place
+from .reverb_loader import REVERB_BUSES, ReverbLoader
 from .synth import Synth
 
 # A recipe takes the Synth and a seed and returns a wave.
@@ -99,6 +107,7 @@ class SoundEntry:
     seed: int
     builtin: bool
     positional: bool
+    reverb: bool = True
 
 
 class SoundRegistry:
@@ -130,6 +139,8 @@ class SoundRegistry:
         self._recent: dict[str, deque[int]] = {}
         self._rng = random.Random()
         self._loaded = False
+        # Echoing copies of sounds for the room the player is in.
+        self.reverb = ReverbLoader(mixer, synth, cache)
         # Told each played sound's caption. The App points this at the
         # caption view.
         self.on_caption: Callable[[str], None] | None = None
@@ -148,6 +159,7 @@ class SoundRegistry:
         seed: int = 0,
         builtin: bool = False,
         positional: bool | None = None,
+        reverb: bool | None = None,
     ) -> None:
         """
         Add a sound, or replace one with the same name.
@@ -162,6 +174,11 @@ class SoundRegistry:
         placed in the world with play_at. Left as None, sounds on the
         effects and ambience buses are positional and the rest aren't.
 
+        reverb=False keeps a sound dry indoors, which suits long loops
+        and cues that must stay crisp. Left as None, sounds on the
+        effects, footsteps and ambience buses echo indoors and the rest
+        don't (see reverb_loader.py).
+
         Args:
             name: The sound's name, like "door.open".
             source: How to make it.
@@ -174,6 +191,8 @@ class SoundRegistry:
             builtin: True for the framework's own sounds.
             positional: Whether it can be placed in the world, or None
                 to decide by its bus.
+            reverb: Whether it echoes indoors, or None to decide by its
+                bus.
 
         Raises:
             ValueError: For an unknown bus, fewer than one variant, or
@@ -204,11 +223,13 @@ class SoundRegistry:
             seed=seed,
             builtin=builtin,
             positional=bus in POSITIONAL_BUSES if positional is None else positional,
+            reverb=bus in REVERB_BUSES["all"] if reverb is None else reverb,
         )
         self._entries[name] = entry
         self._recent.pop(name, None)
         if self._loaded:
             self._make([entry], keep_others=True)
+            self.reverb.forget(name)
 
     def has(self, name: str) -> bool:
         """
@@ -411,6 +432,7 @@ class SoundRegistry:
             fade_in=fade_in,
             variant=self._pick_variant(name) if variant is None else variant,
             muffled=muffled and self.mixer.has_muffled(name),
+            room=self.reverb.room_for(entry),
         )
 
     def play_at(
@@ -468,6 +490,7 @@ class SoundRegistry:
         muffle = entry.positional and self.mixer.has_muffled(name)
         behind = spot.behind if muffle else 0.0
         loudness = volume * spot.volume
+        room = self.reverb.room_for(entry)
 
         def start(level: float, muffled: bool) -> Handle:
             """Start one copy, logging only the bright one in history."""
@@ -485,8 +508,19 @@ class SoundRegistry:
 
         bright = start(loudness * (1.0 - behind), muffled=False)
         muffled = start(loudness * behind, muffled=True) if muffle else None
+        if muffled is not None:
+            muffled.loop_partner = bright
+        # The echo follows the whole sound's loudness, not just one copy's,
+        # since the room echoes it whichever way the player faces.
+        echo = None
+        if room is not None:
+            echo = self.mixer.play_echo(
+                name, room, entry.bus, loudness, spot.pan, loop, fade_in, variant
+            )
+            if echo is not None:
+                echo.loop_partner = bright
         return PositionalSound(
-            name, bright, muffled, listener, x, y, volume, hearing_distance
+            name, bright, muffled, listener, x, y, volume, hearing_distance, echo
         )
 
     def _caption(self, entry: SoundEntry) -> None:

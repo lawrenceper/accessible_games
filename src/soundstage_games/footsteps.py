@@ -19,8 +19,9 @@ sound human.
 Footsteps can also follow a zone's ambience (see ambience.py) with
 follow(ambience). Then each step lands on the zone's main ground, with
 patches of other ground now and then, like a few steps of ice in the
-snow, and indoors each step echoes like the room. set_surface stops
-following and keeps to one surface, for games that choose their own.
+snow. set_surface stops following and keeps to one surface, for games
+that choose their own. Indoors, every step echoes like the room either
+way, once its echo is ready (see reverb_loader.py).
 
 The built-in surfaces live in footstep_sounds.py. A game registers the
 ones it uses with register_footsteps, before the game starts if it can,
@@ -68,22 +69,6 @@ def step_name(kind: str, surface: str) -> str:
     """
 
     return f"footstep.{kind}.{surface}"
-
-
-def room_step_name(zone: str, kind: str, surface: str) -> str:
-    """
-    The registered name of an echoing footstep in an indoor zone.
-
-    Args:
-        zone: The ambience's name, like "mansion".
-        kind: walk, run or land.
-        surface: The surface, like "tile".
-
-    Returns:
-        The name, like "ambience.mansion.footstep.walk.tile".
-    """
-
-    return f"ambience.{zone.replace(' ', '-')}.footstep.{kind}.{surface}"
 
 
 def register_footsteps(sounds: SoundRegistry, *surfaces: str) -> None:
@@ -240,8 +225,8 @@ class Footsteps:
 
     def follow(self, ambience: Ambience | None) -> None:
         """
-        Follow a zone's ground from the next step: its main surface,
-        patches of other surfaces, and indoors, the room's echo.
+        Follow a zone's ground from the next step: its main surface and
+        patches of other surfaces.
 
         Following the zone it already follows does nothing, so a game
         can call this before every step without cutting a patch short.
@@ -267,26 +252,7 @@ class Footsteps:
 
     def land(self) -> None:
         """Play a jump landing on the current surface, both feet at once."""
-        self.sounds.play(self.sound_name("land", self.surface), volume=self.volume)
-
-    def sound_name(self, kind: str, surface: str) -> str:
-        """
-        The sound to play for one step: the room's echoing step while
-        following an indoor zone, otherwise the plain step.
-
-        Args:
-            kind: walk, run or land.
-            surface: The surface, like "tile".
-
-        Returns:
-            The registered sound's name.
-        """
-
-        if self.zone is not None and self.zone.footsteps.room is not None:
-            name = room_step_name(self.zone.name, kind, surface)
-            if self.sounds.has(name):
-                return name
-        return step_name(kind, surface)
+        self.sounds.play(step_name("land", self.surface), volume=self.volume)
 
     def next_surface(self) -> str:
         """
@@ -354,7 +320,7 @@ class Footsteps:
         # switching between walking and running, or new ground.
         now = (kind, surface)
         self.sounds.play(
-            self.sound_name(kind, surface),
+            step_name(kind, surface),
             pan=pan,
             volume=volume,
             caption=now != self._captioned,

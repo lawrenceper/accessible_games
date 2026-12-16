@@ -631,48 +631,50 @@ def metal(synth: Synth, seed: int) -> np.ndarray:
     return synth.finish(synth.lowpass(wave, 9000), PEAKS[kind] * 0.9)
 
 
-def tile_click(
-    synth: Synth, rng: np.random.Generator, pitch: float, amp: float, length: float
+def tile_tock(
+    synth: Synth,
+    rng: np.random.Generator,
+    tones: np.ndarray,
+    pitch: float,
+    amp: float,
 ) -> np.ndarray:
     """
-    A hard sole on glazed tile over a concrete slab: a split-second
-    snap, a glassy sparkle too short to hear as a note, and a tight
-    knock from the solid floor underneath.
+    A hard shoe on a big ceramic tile: a short, hollow tock from a few
+    quick tones dying away fast, a tiny click, and a knock from the
+    floor underneath.
 
     Args:
         synth: The Synth.
         rng: The step's random generator.
+        tones: The tile's own pitches, in hertz.
         pitch: The pitch factor.
         amp: How loud.
-        length: How long, in seconds.
 
     Returns:
         The wave.
     """
 
-    t = synth.time(length)
-    snap = synth.highpass(synth.noise(length, new_seed(rng)), 1800)
-    snap *= synth.envelope(length, 480, 0.0002)
-    count = 7
-    freqs = rng.uniform(2600, 7800, count) * pitch
-    sparkle = modes(
+    length = 0.12
+    tock = modes(
         synth,
         length,
-        freqs,
-        rng.uniform(0.15, 0.45, count),
-        rng.uniform(110, 230, count),
+        tones * pitch,
+        np.array([1.0, 0.6, 0.4, 0.3]),
+        rng.uniform(320, 520, len(tones)),
     )
-    sparkle *= np.clip(t / 0.0004, 0, 1)
-    knock = thud(synth, 300 * pitch, 150 * pitch, 75, length)
-    body = burst(synth, new_seed(rng), length, (500, 2200), 140, 0.0005)
-    return (snap * 0.9 + sparkle * 0.5 + knock * 0.55 + body * 0.35) * amp
+    tock *= np.clip(synth.time(length) / 0.0005, 0, 1)
+    click = synth.place(
+        burst(synth, new_seed(rng), 0.015, (3000, 8000), 500, 0.0002), 0.0, length
+    )
+    knock = thud(synth, 260 * pitch, 130 * pitch, 75, length)
+    return (tock * 0.6 + click * 0.4 + knock * 0.55) * amp
 
 
 def tile(synth: Synth, seed: int) -> np.ndarray:
     """
-    A tiled hallway: hard clicks, a quick glassy sparkle, and the slap
-    back of a room with hard walls, which is a big part of why tile
-    sounds like tile.
+    Big ceramic tiles: a hollow tock for each strike, a gritty scuff as
+    a walking foot rolls off, and one quick bounce off a nearby hard
+    wall. Each variant is a slightly different tile, with its own tones.
 
     Args:
         synth: The Synth.
@@ -685,28 +687,21 @@ def tile(synth: Synth, seed: int) -> np.ndarray:
     kind, variant = kind_and_variant(seed)
     rng = step_rng("tile", kind, variant)
     pitch = shape(kind)[0] ** 0.5 * scatter(rng, 0.03)
-    length = {"walk": 0.36, "run": 0.28, "land": 0.5}[kind]
+    length = {"walk": 0.32, "run": 0.24, "land": 0.48}[kind]
+    tones = rng.uniform(850, 2300, 4)
 
-    wave = tile_click(synth, rng, pitch, 1.0, length)
+    def strike(p: float, amp: float) -> np.ndarray:
+        """One tock."""
+        return tile_tock(synth, rng, tones, p, amp)
+
+    wave = heel_toe(synth, rng, strike, kind, length, pitch)
     if kind == "walk":
-        toe_at = rng.uniform(0.085, 0.12)
-        wave += synth.place(
-            tile_click(synth, rng, pitch * 1.05, 0.45, length), toe_at, length
-        )
-        scuff = synth.bandpass(synth.noise(0.06, new_seed(rng)), 2500, 7000)
-        wave += synth.place(scuff * synth.swell(0.06), toe_at - 0.03, length) * 0.06
-    elif kind == "run":
-        # Forefoot strike, then the rest of the foot slapping flat.
-        wave += synth.place(
-            tile_click(synth, rng, pitch * 0.95, 0.3, length), 0.022, length
-        )
-    else:
-        wave += synth.place(
-            tile_click(synth, rng, pitch * 0.97, 0.7, length), 0.035, length
-        )
-        wave += synth.place(thud(synth, 150, 70, 35, 0.2), 0.0, length) * 0.5
-    wave = synth.reverb(wave, new_seed(rng), size=0.16, decay=30.0, mix=0.16)
-    return synth.finish(wave, PEAKS[kind])
+        scuff = burst(synth, new_seed(rng), 0.05, (2000, 6500), 40, 0.01)
+        wave += synth.place(scuff, rng.uniform(0.07, 0.1), length) * 0.08
+    # One quiet bounce off a close wall, not a whole room: indoor zones
+    # add the room's own echo (see reverb_loader.py).
+    bounce = synth.place(synth.lowpass(wave, 5000), 0.009, length)
+    return synth.finish(wave + 0.12 * bounce, PEAKS[kind])
 
 
 def grass(synth: Synth, seed: int) -> np.ndarray:
@@ -1218,7 +1213,7 @@ SURFACES: dict[str, tuple[StepRecipe, str]] = {
     "rocks": (rocks, "Loose rocks and stones grinding and settling."),
     "wood": (wood, "Hollow wooden boards, like a boardwalk or a deck."),
     "metal": (metal, "A steel grate walkway that clangs and rattles."),
-    "tile": (tile, "Hard tile in a room with hard walls."),
+    "tile": (tile, "Big ceramic tiles, with a hollow tock under a hard shoe."),
     "grass": (grass, "Soft grass swishing against your feet."),
     "concrete": (concrete, "Flat, dry concrete with a gritty scrape."),
     "sand": (sand, "Dry sand that gives way softly underfoot."),

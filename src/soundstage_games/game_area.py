@@ -386,6 +386,16 @@ class GameArea(Screen):
         self._footsteps.append(steps)
         return steps
 
+    def all_footsteps(self) -> list[Footsteps]:
+        """
+        Every Footsteps this GameArea keeps on time.
+
+        Returns:
+            A list of them, in the order they were made.
+        """
+
+        return list(self._footsteps)
+
     def zone_footsteps(self) -> list[Footsteps]:
         """
         Every Footsteps of this area that follows the zone.

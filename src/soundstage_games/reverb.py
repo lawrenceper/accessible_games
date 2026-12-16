@@ -303,6 +303,32 @@ def widen(
     return np.column_stack([left, right])
 
 
+def decorrelate(left: np.ndarray, right: np.ndarray, width: float) -> np.ndarray:
+    """
+    Blend two independent echo tails into a stereo pair, as wide as
+    width asks.
+
+    A real room sends each ear its own wash of reflections, so the two
+    ears hear different echoes, and that difference is what makes a
+    room sound wide and all around. width 0 gives both ears the same
+    tail (mono), and 1 gives each ear its own (as wide as it gets).
+    In between, both ears share some of each tail: their likeness (the
+    correlation) is 1 minus width.
+
+    Args:
+        left: One tail.
+        right: Another tail, made from different noise.
+        width: From 0 (mono) to 1 (fully separate).
+
+    Returns:
+        The stereo tail.
+    """
+
+    angle = np.arccos(1.0 - min(max(width, 0.0), 1.0)) / 2.0
+    shared, own = np.cos(angle), np.sin(angle)
+    return np.column_stack([shared * left + own * right, shared * left - own * right])
+
+
 def early_reflections(
     rng: np.random.Generator,
     samples: int,
@@ -388,8 +414,19 @@ def impulse_response(
 
     rng = np.random.default_rng(seed)
 
-    noise = make_noise(rng, samples, sample_rate, noise_kind)
-    tail = peak_normalize(damped_tail(noise, sample_rate, duration, damping))
+    # Each ear gets its own tail from its own noise, so the two ears hear
+    # different echoes, the way they do in a real room.
+    tails = [
+        peak_normalize(
+            damped_tail(
+                make_noise(rng, samples, sample_rate, noise_kind),
+                sample_rate,
+                duration,
+                damping,
+            )
+        )
+        for _ in range(2)
+    ]
 
     # Fade the tail in so it doesn't start with a click. With early
     # reflections on, the fade stretches until the last reflection, so
@@ -403,9 +440,10 @@ def impulse_response(
         )
         fade_samples = max(fade_samples, last_tap)
     fade_samples = min(fade_samples, samples)
-    tail[:fade_samples] *= np.linspace(0.0, 1.0, fade_samples)
+    for tail in tails:
+        tail[:fade_samples] *= np.linspace(0.0, 1.0, fade_samples)
 
-    ir = widen(tail, sample_rate, width, rng)
+    ir = decorrelate(tails[0], tails[1], width)
     if reflections is not None:
         ir += reflections * early
 

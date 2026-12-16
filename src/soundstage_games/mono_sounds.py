@@ -123,6 +123,7 @@ def register_mono_sounds(sounds: SoundRegistry) -> None:
             "of you gets closer to dead ahead, and louder as it gets nearer."
         ),
         bus="effects",
+        reverb=False,
         builtin=True,
         positional=False,
     )
@@ -135,6 +136,7 @@ def register_mono_sounds(sounds: SoundRegistry) -> None:
                 "comes into view."
             ),
             bus="effects",
+            reverb=False,
             builtin=True,
             positional=False,
         )

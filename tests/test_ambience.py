@@ -9,6 +9,7 @@ from soundstage_games import (
     AMBIENCES,
     INDOOR,
     OUTDOOR,
+    SPECIAL,
     App,
     GameArea,
     SoundTutorial,
@@ -17,7 +18,8 @@ from soundstage_games import (
 from soundstage_games.ambience import bed_name, event_name, get_ambience
 from soundstage_games.ambience_sounds import BED_SECONDS
 from soundstage_games.footstep_sounds import SURFACES
-from soundstage_games.footsteps import room_step_name, step_name
+from soundstage_games.footsteps import step_name
+from soundstage_games.mixer import room_copy_name
 from soundstage_games.synth import Synth
 
 FRAME = 1 / 60
@@ -32,6 +34,11 @@ NAMES = [
     "rainy city",
     "thunder with rain",
     "windy weather",
+    "park",
+    "busy street",
+    "woods",
+    "open field",
+    "station",
     "big room",
     "medium room",
     "small room",
@@ -39,6 +46,16 @@ NAMES = [
     "house",
     "mansion",
     "recording studio",
+    "programming lab",
+    "gymnasium",
+    "stadium",
+    "shop",
+    "car",
+    "train",
+    "airplane",
+    "spaceship",
+    "science lab",
+    "factory",
 ]
 
 
@@ -70,11 +87,47 @@ def test_every_asked_for_ambience_is_built_in():
     assert list(AMBIENCES) == NAMES
 
 
-def test_outdoor_and_indoor_split():
-    assert set(OUTDOOR) | set(INDOOR) == set(NAMES)
+def test_outdoor_indoor_and_special_split():
+    assert set(OUTDOOR) | set(INDOOR) | set(SPECIAL) == set(NAMES)
+    assert not set(OUTDOOR) & set(INDOOR)
+    assert not set(INDOOR) & set(SPECIAL)
     assert "forest" in OUTDOOR
     assert "mansion" in INDOOR
-    assert len(INDOOR) == 7
+    assert len(OUTDOOR) == 14
+    assert len(INDOOR) == 11
+    assert len(SPECIAL) == 6
+
+
+@pytest.mark.parametrize(
+    ("name", "category"),
+    [
+        ("park", "outdoor"),
+        ("busy street", "outdoor"),
+        ("woods", "outdoor"),
+        ("open field", "outdoor"),
+        ("station", "outdoor"),
+        ("programming lab", "indoor"),
+        ("gymnasium", "indoor"),
+        ("stadium", "indoor"),
+        ("shop", "indoor"),
+        ("car", "special"),
+        ("train", "special"),
+        ("airplane", "special"),
+        ("spaceship", "special"),
+        ("science lab", "special"),
+        ("factory", "special"),
+    ],
+)
+def test_new_ambiences_are_in_their_categories(name, category):
+    assert AMBIENCES[name].category == category
+
+
+@pytest.mark.parametrize(
+    "name", ["programming lab", "science lab", "spaceship", "factory"]
+)
+def test_labs_spaceship_and_factory_beep(name):
+    events = AMBIENCES[name].events
+    assert any("beep" in event.caption.lower() or "chirp" in event.caption.lower() for event in events)
 
 
 def test_every_footstep_surface_is_used_somewhere():
@@ -95,9 +148,9 @@ def test_patches_are_sensible():
             assert 1 <= patch.shortest <= patch.longest
 
 
-def test_indoor_zones_echo_and_outdoor_ones_dont():
+def test_places_with_walls_echo_and_outdoor_ones_dont():
     for ambience in AMBIENCES.values():
-        assert (ambience.footsteps.room is not None) == ambience.indoor
+        assert (ambience.room is not None) == (ambience.category != "outdoor")
 
 
 def test_snow_is_sometimes_ice():
@@ -112,10 +165,15 @@ def test_a_forest_is_sometimes_rocks():
     assert "rocks" in mix.surfaces
 
 
-def test_the_mansion_echoes_longest_and_the_studio_least():
-    rooms = {name: AMBIENCES[name].footsteps.room for name in INDOOR}
-    assert max(rooms, key=lambda n: rooms[n].rt60) == "mansion"
+def test_the_stadium_echoes_longest_and_the_studio_least():
+    rooms = {name: AMBIENCES[name].room for name in INDOOR}
+    assert max(rooms, key=lambda n: rooms[n].rt60) == "stadium"
     assert min(rooms, key=lambda n: rooms[n].mix) == "recording studio"
+
+
+def test_a_car_hardly_echoes_and_a_factory_booms():
+    assert AMBIENCES["car"].room.rt60 < 0.2
+    assert AMBIENCES["factory"].room.rt60 > 2
 
 
 def test_unknown_ambience_is_refused():
@@ -126,6 +184,9 @@ def test_unknown_ambience_is_refused():
 def test_titles_are_spoken_words():
     assert AMBIENCES["thunder with rain"].title == "Thunder with rain"
     assert AMBIENCES["recording studio"].title == "DIY recording studio"
+    assert AMBIENCES["car"].title == "Car interior"
+    assert AMBIENCES["station"].title == "Transit station"
+    assert AMBIENCES["science lab"].title == "Science laboratory"
 
 
 # ---------- the sounds ----------
@@ -153,18 +214,35 @@ def test_every_event_is_clean(event):
     wave = event[1].recipe(synth, 3)
     assert np.isfinite(wave).all()
     assert 0 < np.max(np.abs(wave)) <= 1.0
-    assert len(wave) / synth.sample_rate < 7
+    assert len(wave) / synth.sample_rate < 10
 
 
-def test_registering_makes_bed_events_and_room_steps(app):
+def test_registering_makes_bed_events_and_footsteps(app):
     register_ambiences(app.sounds, "mansion")
     mansion = AMBIENCES["mansion"]
     assert app.sounds.entry(bed_name(mansion)).bus == "ambience"
     for event in mansion.events:
         assert app.sounds.has(event_name(mansion, event))
-    entry = app.sounds.entry(room_step_name("mansion", "walk", "tile"))
-    assert entry.bus == "footsteps"
-    assert entry.caption == "Walking on tile"
+    assert app.sounds.has(step_name("walk", "tile"))
+
+
+def test_registering_makes_no_echoes_up_front(app):
+    register_ambiences(app.sounds, "mansion")
+    assert not [e.name for e in app.sounds.entries() if "@" in e.name]
+    assert not [e.name for e in app.sounds.entries() if ".footstep." in e.name]
+
+
+def test_beds_never_echo(app):
+    register_ambiences(app.sounds, "gymnasium")
+    assert not app.sounds.entry("ambience.gymnasium").reverb
+    assert app.sounds.entry("ambience.gymnasium.ball").reverb
+
+
+def test_events_with_their_own_echo_keep_it(app):
+    register_ambiences(app.sounds, "mansion", "big room")
+    assert not app.sounds.entry("ambience.mansion.door").reverb
+    assert not app.sounds.entry("ambience.big-room.clank").reverb
+    assert app.sounds.entry("ambience.mansion.creak").reverb
 
 
 def test_ambience_sounds_are_not_positional(app):
@@ -173,9 +251,9 @@ def test_ambience_sounds_are_not_positional(app):
     assert not app.sounds.entry("ambience.city.car").positional
 
 
-def test_outdoor_zones_get_no_room_steps(app):
-    register_ambiences(app.sounds, "forest")
-    assert not app.sounds.has(room_step_name("forest", "walk", "grass"))
+def test_outdoor_zones_have_no_room(app, area):
+    area.set_zone("forest")
+    assert app.sounds.reverb.room is None
 
 
 def test_each_ambience_gets_its_own_cache_file(app):
@@ -325,18 +403,23 @@ def test_a_patch_is_captioned_when_it_starts(app, area):
     assert "Walking on snow" in captions
 
 
-def test_indoor_steps_echo(app, area):
-    steps = area.footsteps()
-    area.set_zone("mansion")
-    steps.step()
-    assert app.mixer.last == room_step_name("mansion", "walk", steps.surface)
+def test_indoor_steps_echo_once_their_echo_is_ready(app, area):
+    area.footsteps()
+    area.set_zone("small room")
+    app.sounds.reverb.wait()
+    name = step_name("walk", "carpet")
+    handle = app.sounds.play(name)
+    assert handle.name == name
+    assert handle.echo.name == room_copy_name(name, "small-room")
+    assert app.mixer.last == name
 
 
 def test_indoor_landing_echoes_too(app, area):
-    steps = area.footsteps()
+    area.footsteps()
     area.set_zone("small room")
-    steps.land()
-    assert app.mixer.last == room_step_name("small room", "land", steps.surface)
+    app.sounds.reverb.wait()
+    name = step_name("land", "carpet")
+    assert app.sounds.play(name).echo.name == room_copy_name(name, "small-room")
 
 
 def test_outdoor_steps_are_plain(app, area):
@@ -344,6 +427,7 @@ def test_outdoor_steps_are_plain(app, area):
     area.set_zone("forest")
     steps.step()
     assert app.mixer.last == step_name("walk", steps.surface)
+    assert not app.mixer.has(room_copy_name(step_name("walk", "grass"), "forest"))
 
 
 # ---------- the sound tutorial ----------

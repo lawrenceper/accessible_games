@@ -33,7 +33,7 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .mixer import DEFAULT_GLIDE
+from .mixer import DEFAULT_GLIDE, ECHO_LEAN
 
 if TYPE_CHECKING:
     from .mixer import Handle
@@ -188,6 +188,7 @@ class PositionalSound:
         y: float,
         volume: float,
         hearing_distance: float,
+        echo: Handle | None = None,
     ) -> None:
         """
         Make a positional sound. GameArea.play_at does this.
@@ -202,11 +203,13 @@ class PositionalSound:
             y: Where it is, north.
             volume: Its own volume, before distance, from 0 to 1.
             hearing_distance: How far away it fades out completely.
+            echo: The Handle playing its echo indoors, or None.
         """
 
         self.name = name
         self.bright = bright
         self.muffled = muffled
+        self.echo = echo
         self.listener = listener
         self.x = x
         self.y = y
@@ -247,6 +250,8 @@ class PositionalSound:
         self.bright.stop(fade_out)
         if self.muffled is not None:
             self.muffled.stop(fade_out)
+        if self.echo is not None:
+            self.echo.stop(fade_out)
         if self.source is not None:
             self.source.remove()
 
@@ -266,6 +271,9 @@ class PositionalSound:
         if self.muffled is not None:
             self.muffled.set_pan(self.placement.pan, glide)
             self.muffled.set_volume(muffled, glide)
+        if self.echo is not None:
+            self.echo.set_pan(self.placement.pan * ECHO_LEAN, glide)
+            self.echo.set_volume(bright + muffled, glide)
 
     def levels(self) -> tuple[float, float]:
         """
