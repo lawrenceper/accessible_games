@@ -458,10 +458,15 @@ def test_the_bell_plays_even_though_the_bus_is_paused(app):
     assert app.sounds.play("ui.volume.music").is_playing
 
 
-def test_no_bell_without_a_paused_game(app):
+def test_the_bell_rings_from_the_main_menu_too(app):
     open_dialog(app)
     tab_to(app, "Music volume")
     app.press("left")
+    assert "ui.volume.music" in app.mixer.history
+
+
+def test_no_bell_when_a_volume_changes_outside_the_dialog(app):
+    app.soundstage_settings.get("Music volume").set_value(50)
     assert "ui.volume.music" not in app.mixer.history
 
 

@@ -38,6 +38,8 @@ from collections.abc import Callable, Sequence
 import numpy as np
 from scipy import signal
 
+from . import reverb
+
 DEFAULT_SAMPLE_RATE = 44100
 
 # How long the click-free fades at each end of a finished sound are.
@@ -331,6 +333,47 @@ class Synth:
         dry = np.zeros_like(tail)
         dry[: len(wave)] = wave
         return dry + tail * mix
+
+    def room_reverb(
+        self,
+        wave: np.ndarray,
+        seed: int = 0,
+        rt60: float = 0.6,
+        damping: float = 0.5,
+        width: float = 1.0,
+        early: float = 0.5,
+        predelay: float = 0.0,
+        mix: float = 0.3,
+    ) -> np.ndarray:
+        """
+        A realistic room, hall or cave, from convoluted reverb (see
+        reverb.py): a stereo tail where the highs fade faster than the
+        lows, with early reflections off nearby walls.
+
+        rt60 is how long the echo takes to fade away (60 decibels), in
+        seconds: 0.2 is a small furnished room, 0.6 a living room, 1.5 a
+        big hall and 3 a cathedral. damping is how much faster the highs
+        fade, from 0 to 1. width spreads the echo from 0 (centre) to 1
+        (all around). early is how loud the first wall bounces are, and
+        predelay is seconds of silence before the room answers, which
+        makes big spaces feel big. mix is how wet, from 0 (dry) to 1
+        (all echo).
+
+        The same seed and settings always build the same room, once,
+        so many sounds in one room share it. The result is stereo,
+        peaks at 1, and is longer than the wave by the echo.
+        """
+
+        ir = reverb.impulse_response(
+            self.sample_rate,
+            rt60,
+            damping=damping,
+            width=width,
+            early=early,
+            predelay=predelay,
+            seed=seed,
+        )
+        return reverb.convolve(np.asarray(wave, dtype=np.float64), ir, mix)
 
     # ---------- finishing ----------
 

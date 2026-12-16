@@ -15,6 +15,16 @@ from importlib.metadata import version
 __version__ = version("soundstage-games")
 
 from .accessible_object import AccessibleObject, Menu, MenuItem, Submenu
+from .ambience import (
+    AMBIENCES,
+    INDOOR,
+    OUTDOOR,
+    Ambience,
+    FootstepMix,
+    Patch,
+    Room,
+    register_ambiences,
+)
 from .app import App, Timer
 from .controls import (
     Button,
@@ -49,12 +59,16 @@ from .speech import CALLOUT, HIGH, LOW, NORMAL, URGENT, Speaker
 from .synth import Synth
 
 __all__ = [
+    "AMBIENCES",
     "CALLOUT",
     "HIGH",
+    "INDOOR",
     "LOW",
     "NORMAL",
+    "OUTDOOR",
     "URGENT",
     "AccessibleObject",
+    "Ambience",
     "App",
     "BoolSetting",
     "Button",
@@ -62,6 +76,7 @@ __all__ = [
     "ComboBox",
     "Control",
     "Dialog",
+    "FootstepMix",
     "Footsteps",
     "GameArea",
     "Group",
@@ -76,7 +91,9 @@ __all__ = [
     "MonoAssist",
     "NamedSource",
     "Number",
+    "Patch",
     "PositionalSound",
+    "Room",
     "Screen",
     "Setting",
     "Settings",
@@ -91,5 +108,6 @@ __all__ = [
     "TextBox",
     "Timer",
     "joined",
+    "register_ambiences",
     "register_footsteps",
 ]

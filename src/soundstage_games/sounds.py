@@ -342,7 +342,11 @@ class SoundRegistry:
             The cache file's name, like "builtin-ui" or "game-sound-demo".
         """
         if entry.builtin:
-            return "builtin-" + file_name(entry.name.split(".")[0])
+            parts = entry.name.split(".")
+            # Each ambience gets its own file, since a game uses only a
+            # few and each is big.
+            group = parts[:2] if parts[0] == "ambience" else parts[:1]
+            return "builtin-" + file_name("-".join(group))
         return "game-" + file_name(self.game_name)
 
     # ---------- playing ----------

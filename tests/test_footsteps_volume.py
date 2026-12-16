@@ -249,10 +249,15 @@ def test_changing_it_while_paused_plays_a_footstep(app):
     assert "ui.volume.footsteps" in app.mixer.history
 
 
-def test_changing_it_outside_a_game_plays_no_sample(app):
+def test_changing_it_from_the_main_menu_plays_a_footstep_too(app):
     open_dialog(app)
     tab_to(app, FOOTSTEPS_VOLUME)
     app.press("left")
+    assert "ui.volume.footsteps" in app.mixer.history
+
+
+def test_changing_it_outside_the_dialog_plays_no_sample(app):
+    app.soundstage_settings.get(FOOTSTEPS_VOLUME).set_value(40)
     assert "ui.volume.footsteps" not in app.mixer.history
 
 

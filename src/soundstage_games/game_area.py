@@ -39,6 +39,11 @@ What the game gets:
     after(seconds, callback) for game timers, footsteps(surface) for
     the player's footsteps (see footsteps.py).
 
+    set_zone(name) moves the player into a zone with a built-in ambience,
+    like "forest" or "mansion": its sound crossfades in, its name is
+    spoken, and footsteps made with footsteps() and no surface follow
+    its ground (see ambience.py).
+
     track(name, x, y, priority) names a thing for mono assist, like
     "obstacle", and play_at(..., callout=name, priority=...) names a
     sound's source. While the player has mono assist on, area.mono
@@ -71,6 +76,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from .accessible_object import Menu, MenuItem
+from .ambience import CROSSFADE, AmbiencePlayer
 from .app import Timer, Timers
 from .footsteps import Footsteps
 from .mono_assist import DEFAULT_FALLBACK_DISTANCE, MonoAssist, NamedSource
@@ -177,6 +183,7 @@ class GameArea(Screen):
         self.hearing_distance = hearing_distance
         self.listener = Listener()
         self.mono = MonoAssist(self, warning_times, fallback_distance)
+        self.ambience = AmbiencePlayer(self)
         self.timers = Timers()
         self.paused = False
         self._pause_items: list[MenuItem] = []
@@ -239,7 +246,12 @@ class GameArea(Screen):
         return key in self.app.held_keys
 
     def play(
-        self, name: str, pan: float = 0.0, volume: float = 1.0, loop: bool = False
+        self,
+        name: str,
+        pan: float = 0.0,
+        volume: float = 1.0,
+        loop: bool = False,
+        fade_in: float = 0.0,
     ) -> Handle:
         """
         Play a registered sound, not placed anywhere in particular. The
@@ -250,12 +262,15 @@ class GameArea(Screen):
             pan: -1 for left, 0 for centre, 1 for right.
             volume: Multiplies the registered volume.
             loop: Whether to keep playing until stopped.
+            fade_in: Seconds to fade in over.
 
         Returns:
             The sound's Handle.
         """
 
-        handle = self.app.sounds.play(name, pan=pan, volume=volume, loop=loop)
+        handle = self.app.sounds.play(
+            name, pan=pan, volume=volume, loop=loop, fade_in=fade_in
+        )
         self._handles.append(handle)
         return handle
 
@@ -345,16 +360,19 @@ class GameArea(Screen):
 
     def footsteps(
         self,
-        surface: str = "gravel",
+        surface: str | None = None,
         on_step: Callable[[], None] | None = None,
         volume: float = 1.0,
     ) -> Footsteps:
         """
         Make footsteps that this GameArea keeps on time, and pauses with
-        the game.
+        the game. With no surface, they follow the zone's ground (see
+        set_zone), on gravel until there's a zone. With a surface, they
+        stay on that ground whatever the zone.
 
         Args:
-            surface: The ground to start on, like "grass".
+            surface: The ground to keep to, like "grass", or None to
+                follow the zone.
             on_step: An optional function called each time a foot lands.
             volume: How loud the steps are, from 0 to 1.
 
@@ -362,9 +380,44 @@ class GameArea(Screen):
             The Footsteps.
         """
 
-        steps = Footsteps(self.app.sounds, surface, on_step, volume)
+        steps = Footsteps(self.app.sounds, surface or "gravel", on_step, volume)
+        if surface is None:
+            steps.follow(self.ambience.zone)
         self._footsteps.append(steps)
         return steps
+
+    def zone_footsteps(self) -> list[Footsteps]:
+        """
+        Every Footsteps of this area that follows the zone.
+
+        Returns:
+            The Footsteps.
+        """
+
+        return [steps for steps in self._footsteps if steps.following]
+
+    def set_zone(
+        self, name: str | None, announce: bool = True, fade: float = CROSSFADE
+    ) -> None:
+        """
+        Move the player into a zone with a built-in ambience, like
+        "forest", "rainy city" or "mansion". Its sound crossfades in,
+        its name is spoken, and footsteps that follow the zone switch to
+        its ground. Setting the same zone again does nothing.
+
+        Args:
+            name: The ambience's name (see ambience.AMBIENCES), or None
+                for silence.
+            announce: Whether to say the zone's name.
+            fade: Seconds to crossfade over.
+        """
+
+        self.ambience.set_zone(name, announce, fade)
+
+    @property
+    def zone(self) -> str | None:
+        """The name of the zone the player is in, or None."""
+        return self.ambience.zone.name if self.ambience.zone else None
 
     def add_pause_item(
         self,
@@ -465,6 +518,7 @@ class GameArea(Screen):
         """
 
         self.timers.update(seconds, self.app.is_speaking)
+        self.ambience.update(seconds)
         for steps in self._footsteps:
             steps.update(seconds)
         self.on_update(seconds)
@@ -513,6 +567,7 @@ class GameArea(Screen):
         for source in self.mono.sources:
             source.remove()
         self.mono.reset()
+        self.ambience.stop()
         for handle in self._handles:
             handle.stop()
         for handle in self._paused_handles:

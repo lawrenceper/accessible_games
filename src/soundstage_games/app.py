@@ -464,9 +464,11 @@ class App:
     def _apply_setting(self, setting: Setting, at_once: bool = False) -> None:
         """
         Make one of Soundstage's settings heard: turn a bus up or down,
-        change mono assist, or show or hide captions. While a game is
-        paused, its sounds are too, so a volume change also rings a
-        bell on that bus to show how loud it is now. Settings the
+        change mono assist, or show or hide captions. While the
+        settings dialog is open, a volume change also plays a sample on
+        that bus (a bell, or a footstep for footsteps) to show how loud
+        it is now, whether it was opened from a menu or over a paused
+        game, whose own sounds are paused. Settings the
         framework reads when it needs them, like Hint delay, need
         nothing here.
 
@@ -481,7 +483,7 @@ class App:
             bus = VOLUME_BUSES[name]
             glide = 0 if at_once else DEFAULT_GLIDE
             self.mixer.set_bus_volume(bus, setting.scaled, glide)
-            if not at_once and bus in VOLUME_SAMPLE_BUSES and self.game_paused:
+            if not at_once and bus in VOLUME_SAMPLE_BUSES and isinstance(self.top, SettingsDialog):
                 self.sounds.play(f"ui.volume.{bus}")
         elif name == MONO_ASSIST:
             if at_once:

@@ -28,6 +28,8 @@ Games register sounds with app.sounds.register and play them by name. They never
 
 Games name things for mono assist with area.track(name, x, y, priority) or play_at(..., callout=name, priority=...), priority 1 to 5. They never speak callouts themselves.
 
+Games move the player between places with area.set_zone(name), using a built-in ambience. Footsteps made with area.footsteps() and no surface follow the zone's ground; passing a surface keeps the game's own.
+
 Every number the framework or a game speaks goes through Number, so it's spoken in words, like f"{Number(3)} of {Number(7)}".
 
 Speech errors must never crash a game. The broad exception catches in speech.py are on purpose and marked with noqa comments.
@@ -101,9 +103,11 @@ dialog.py: Dialog, with built-in OK and Cancel buttons that stay last.
 
 main_menu.py: MainMenu, the menu games start on, with built-in Learn game sounds, Settings and Quit kept last. App.run warns when a game starts on anything else.
 
-game_area.py: GameArea (with track, play_at, area.mono and F2) and its PauseMenu.
+game_area.py: GameArea (with track, play_at, area.mono, set_zone, area.ambience and F2) and its PauseMenu.
 
-synth.py: Synth, the sound building blocks.
+synth.py: Synth, the sound building blocks, including room_reverb.
+
+reverb.py: the convolution reverb behind Synth.room_reverb, ported from convoluted reverb (MIT): synthetic impulse responses with damping, early reflections, stereo widening and pre-delay.
 
 mixer.py: Mixer, Handle, Glide, buses (ui, effects, footsteps, ambience, music), panning, muffled copies and the mono mixdown (MONO_MODES).
 
@@ -111,17 +115,21 @@ mono_assist.py: MonoAssist and NamedSource: direction zones, time to contact, ca
 
 mono_sounds.py: the built-in mono.sonar ping and mono.chime.1 to 5.
 
-sounds.py: SoundRegistry (app.sounds), which registers and plays sounds by name, including play_at.
+sounds.py: SoundRegistry (app.sounds), which registers and plays sounds by name, including play_at. Built-in sounds are cached in one file per group, and one per ambience.
 
 cache.py: SoundCache, which saves rendered recipes as .npz files in ~/.soundstage/cache.
 
 positional.py: Listener, place() and PositionalSound.
 
-ui_sounds.py: the built-in ui.* interface sounds, plus the ui.volume.* samples (a bell, or a footstep for footsteps), which play on the bus a volume slider changes.
+ui_sounds.py: the built-in ui.* interface sounds, plus the ui.volume.* samples (a bell, or a footstep for footsteps), which play on the bus a volume slider changes while the settings dialog is open.
 
-footstep_sounds.py and footsteps.py: the 15 built-in footstep surfaces, on the footsteps bus and made louder to match its 70 percent default, and the Footsteps class.
+footstep_sounds.py and footsteps.py: the 15 built-in footstep surfaces, on the footsteps bus and made louder to match its 70 percent default, and the Footsteps class, which can follow a zone's ground with patches of other surfaces and indoor echo.
 
-sound_tutorial.py: SoundTutorial, the automatic "Learn game sounds" menu, which adds the mono assist sounds last while mono assist is on.
+ambience.py: the 16 built-in ambiences (AMBIENCES, OUTDOOR, INDOOR), each a bed, random events and a FootstepMix of Patch and Room, plus register_ambiences and the AmbiencePlayer that plays a GameArea's zone.
+
+ambience_sounds.py: the recipes for every ambience bed and event.
+
+sound_tutorial.py: SoundTutorial, the automatic "Learn game sounds" menu, which adds the mono assist sounds last while mono assist is on and leaves out echoing indoor footsteps.
 
 captions.py: Captions, the optional on-screen caption view.
 
@@ -145,7 +153,7 @@ pygame can't filter a sound while it plays, so positional sounds play a bright a
 
 Sounds are made in App.start. Playing a registered sound before then raises a RuntimeError.
 
-The cache fingerprint covers a recipe's own file and synth.py. If you change a helper in another file, delete the cache folder.
+The cache fingerprint covers a recipe's own file, synth.py and reverb.py. If you change a helper in another file, delete the cache folder. Echoing indoor footsteps are made in ambience.py from footstep_sounds.py recipes, so changing a footstep recipe needs the cache folder deleted too.
 
 ui bus sounds are never captioned, and screens that override announce must accept prefix.
 

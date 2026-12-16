@@ -163,3 +163,25 @@ def test_mono_assist_demo_m_switches_modes(load_example):
     assert app.speaker.last == "Mono assist, depth"
     app.press("m")
     assert app.speaker.last == "Mono assist, off"
+
+
+def test_ambience_demo_walks_through_zones(load_example):
+    demo = load_example("ambience_demo")
+    app = demo.app
+    app.start()
+    app.push(demo.main)
+    app.press("enter")
+    walk = app.top
+    assert isinstance(walk, demo.Walk)
+    assert walk.zone == "river"
+    app.press("right")
+    assert walk.zone == "snowy weather"
+    assert app.speaker.last == "Snowy weather"
+    app.hold("up")
+    for _ in range(60):
+        app.step(1 / 60)
+    app.release("up")
+    assert any(name.startswith("footstep.") for name in app.mixer.history)
+    app.press("left")
+    app.press("left")
+    assert walk.zone == "recording studio"

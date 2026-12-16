@@ -83,6 +83,7 @@ class SoundTutorial(Menu):
             for entry in sounds.entries()
             if (self.include_interface or not entry.name.startswith("ui."))
             and not entry.name.startswith("mono.")
+            and ".footstep." not in entry.name
         ]
         # Mono assist's sonar and chimes come last, and only while the
         # player has mono assist on.

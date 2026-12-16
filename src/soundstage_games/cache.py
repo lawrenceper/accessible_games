@@ -46,6 +46,7 @@ from typing import Any
 
 import numpy as np
 
+from . import reverb as reverb_module
 from . import synth as synth_module
 
 DEFAULT_FOLDER = Path.home() / ".soundstage" / "cache"
@@ -107,8 +108,13 @@ def recipe_fingerprint(recipe: Callable[..., Any]) -> str | None:
             return None
     if name is None:
         return None
-    synth_code = _source_of(synth_module) or getattr(synth_module, "__file__", "")
-    return f"{name}\n{code}\n{synth_code}"
+    # The Synth and the reverb it uses are shared by every recipe, so
+    # changing either remakes every sound.
+    shared = [
+        _source_of(module) or getattr(module, "__file__", "")
+        for module in (synth_module, reverb_module)
+    ]
+    return "\n".join([name, code, *shared])
 
 
 def wave_key(fingerprint: str, seed: int, sample_rate: int) -> str:
