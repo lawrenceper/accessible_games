@@ -127,7 +127,10 @@ def test_new_ambiences_are_in_their_categories(name, category):
 )
 def test_labs_spaceship_and_factory_beep(name):
     events = AMBIENCES[name].events
-    assert any("beep" in event.caption.lower() or "chirp" in event.caption.lower() for event in events)
+    assert any(
+        "beep" in event.caption.lower() or "chirp" in event.caption.lower()
+        for event in events
+    )
 
 
 def test_every_footstep_surface_is_used_somewhere():

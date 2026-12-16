@@ -73,6 +73,7 @@ EVENT_VARIANTS = 4
 # The categories, in the order they're listed.
 CATEGORIES = ("outdoor", "indoor", "special")
 
+
 @dataclass(frozen=True)
 class Patch:
     """
@@ -469,9 +470,7 @@ _OUTDOOR = (
         "Busy street",
         "Heavy traffic, idling engines and a crowd on the pavement.",
         sound.busy_street_bed,
-        FootstepMix(
-            "concrete", (Patch("metal", 0.05, 2, 4), Patch("tile", 0.03))
-        ),
+        FootstepMix("concrete", (Patch("metal", 0.05, 2, 4), Patch("tile", 0.03))),
         (
             _event(
                 "car",
@@ -526,7 +525,9 @@ _OUTDOOR = (
             ),
         ),
         (
-            _event("owl", sound.owl, "An owl hoots", "An owl far off in the trees.", 15, 40),
+            _event(
+                "owl", sound.owl, "An owl hoots", "An owl far off in the trees.", 15, 40
+            ),
             _event(
                 "woodpecker",
                 sound.woodpecker,
@@ -577,9 +578,7 @@ _OUTDOOR = (
         "Transit station",
         "A busy bus and train station, echoing under a high roof.",
         sound.station_bed,
-        FootstepMix(
-            "concrete", (Patch("tile", 0.06), Patch("metal", 0.04, 2, 4))
-        ),
+        FootstepMix("concrete", (Patch("tile", 0.06), Patch("metal", 0.04, 2, 4))),
         (
             PA_CHIME,
             _event(

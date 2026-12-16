@@ -927,9 +927,7 @@ def crickets(synth: Synth, d: float, seed: int, count: int = 4) -> np.ndarray:
     return norm(out)
 
 
-def beep(
-    synth: Synth, pitch: float, length: float, square: bool = False
-) -> np.ndarray:
+def beep(synth: Synth, pitch: float, length: float, square: bool = False) -> np.ndarray:
     """
     One flat computer beep with soft edges, so it never clicks.
 
@@ -1122,7 +1120,9 @@ def park_bed(synth: Synth, seed: int) -> np.ndarray:
         splash = hiss(synth, d, seed + 1, 600, 7000)
         splash += 0.6 * bubbles(synth, d, seed + 2, 25, 400, 1400)
         fountain = place_pan(norm(splash), 0.5)
-        city = synth.centre(norm(synth.lowpass(traffic_layers(synth, d, seed + 3)[:, 0], 350)))
+        city = synth.centre(
+            norm(synth.lowpass(traffic_layers(synth, d, seed + 3)[:, 0], 350))
+        )
         return 0.35 * leaves + 0.3 * fountain + 0.3 * city
 
     return bed(synth, make, 0.3)
@@ -1165,7 +1165,9 @@ def field_bed(synth: Synth, seed: int) -> np.ndarray:
     def make(d: float) -> np.ndarray:
         sweep = wobble(synth, d, seed, 0.15, 0.2, 1.0)
         grass = wide(synth, lambda s: hiss(synth, d, s, 1500, 7000) * sweep, seed)
-        wind = wide(synth, lambda s: norm(synth.lowpass(synth.noise(d, s), 500)), seed + 1)
+        wind = wide(
+            synth, lambda s: norm(synth.lowpass(synth.noise(d, s), 500)), seed + 1
+        )
         return 0.3 * grass + 0.3 * wind + 0.22 * crickets(synth, d, seed + 2, 6)
 
     return bed(synth, make, 0.3)
@@ -1228,7 +1230,11 @@ def stadium_bed(synth: Synth, seed: int) -> np.ndarray:
         swell = wobble(synth, d, seed, 0.15, 0.5, 1.0)
         roar = wide(synth, lambda s: hiss(synth, d, s, 300, 3500) * swell, seed)
         crowd = murmur(synth, d, seed + 1, 14)
-        return 0.45 * roar + 0.6 * crowd + 0.2 * synth.centre(rumble(synth, d, seed + 2, 150))
+        return (
+            0.45 * roar
+            + 0.6 * crowd
+            + 0.2 * synth.centre(rumble(synth, d, seed + 2, 150))
+        )
 
     return bed(synth, make, 0.4)
 
@@ -1405,7 +1411,9 @@ def build_chime(synth: Synth, seed: int) -> np.ndarray:
     low = float(rng.choice([660, 784, 880]))
     total = 0.7
     wave = synth.place(synth.bell(low, 0.5, decay=8, brightness=0.1), 0.0, total)
-    wave += synth.place(synth.bell(low * 1.5, 0.5, decay=8, brightness=0.1), 0.14, total)
+    wave += synth.place(
+        synth.bell(low * 1.5, 0.5, decay=8, brightness=0.1), 0.14, total
+    )
     return synth.finish(wave, 0.14)
 
 
@@ -1458,7 +1466,9 @@ def twig_snap(synth: Synth, seed: int) -> np.ndarray:
     crack *= synth.envelope(0.04, 120, attack=0.0005)
     tail = synth.bandpass(synth.noise(0.12, seed + 1), 600, 3000)
     tail *= synth.envelope(0.12, 50, attack=0.001)
-    return synth.finish(synth.place(crack, 0, 0.15) + 0.4 * synth.place(tail, 0.01, 0.15), 0.2)
+    return synth.finish(
+        synth.place(crack, 0, 0.15) + 0.4 * synth.place(tail, 0.01, 0.15), 0.2
+    )
 
 
 def dog_bark(synth: Synth, seed: int) -> np.ndarray:
@@ -1557,7 +1567,9 @@ def ball_bounce(synth: Synth, seed: int) -> np.ndarray:
     wave = np.zeros(synth.length(total))
     for number in range(count):
         bounce = thump(synth, seed + number, rng.uniform(150, 180), 0.15)
-        bounce += 0.3 * synth.bell(rng.uniform(380, 420), 0.15, decay=40, brightness=0.2)
+        bounce += 0.3 * synth.bell(
+            rng.uniform(380, 420), 0.15, decay=40, brightness=0.2
+        )
         wave += synth.place(bounce, number * every, total)
     side = rng.uniform(-1, 1)
     return synth.finish(pan_across(norm(wave), side, -side * 0.5), 0.3)
@@ -1698,7 +1710,9 @@ def glass_clink(synth: Synth, seed: int) -> np.ndarray:
 def centrifuge(synth: Synth, seed: int) -> np.ndarray:
     """A centrifuge winding down, its whine falling away."""
     length = 3.0
-    whine = synth.sweep(1400, 200, length, curve=1.5) * synth.envelope(length, 0.8, 0.01)
+    whine = synth.sweep(1400, 200, length, curve=1.5) * synth.envelope(
+        length, 0.8, 0.01
+    )
     rush = hiss(synth, length, seed, 300, 2000) * synth.envelope(length, 1.2, 0.01)
     return synth.finish(0.6 * whine + 0.3 * rush, 0.15)
 

@@ -542,7 +542,9 @@ class ReverbLoader:
             if isinstance(source, (str, Path)):
                 path = Path(source)
                 stat = path.stat()
-                digest.update(f"{path.resolve()} {stat.st_mtime_ns} {stat.st_size}".encode())
+                digest.update(
+                    f"{path.resolve()} {stat.st_mtime_ns} {stat.st_size}".encode()
+                )
             else:
                 wave = np.ascontiguousarray(source)
                 digest.update(f"{wave.dtype} {wave.shape}".encode())

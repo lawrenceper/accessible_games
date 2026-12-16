@@ -507,7 +507,9 @@ class App:
         elif name == REVERB:
             self.sounds.reverb.set_mode(setting.value)
         elif name == REVERB_VOLUME:
-            self.mixer.set_reverb_volume(setting.scaled, 0 if at_once else DEFAULT_GLIDE)
+            self.mixer.set_reverb_volume(
+                setting.scaled, 0 if at_once else DEFAULT_GLIDE
+            )
 
     @property
     def game_paused(self) -> bool:
