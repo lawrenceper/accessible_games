@@ -483,7 +483,11 @@ class App:
             bus = VOLUME_BUSES[name]
             glide = 0 if at_once else DEFAULT_GLIDE
             self.mixer.set_bus_volume(bus, setting.scaled, glide)
-            if not at_once and bus in VOLUME_SAMPLE_BUSES and isinstance(self.top, SettingsDialog):
+            if (
+                not at_once
+                and bus in VOLUME_SAMPLE_BUSES
+                and isinstance(self.top, SettingsDialog)
+            ):
                 self.sounds.play(f"ui.volume.{bus}")
         elif name == MONO_ASSIST:
             if at_once:

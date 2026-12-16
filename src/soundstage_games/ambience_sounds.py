@@ -529,7 +529,9 @@ def apartment_bed(synth: Synth, seed: int) -> np.ndarray:
     def make(d: float) -> np.ndarray:
         outside = synth.lowpass(traffic_layers(synth, d, seed + 3), 400)
         return (
-            room_tone(synth, d, seed, 250, 0.05) + 0.25 * fridge(synth, d, seed) + 0.9 * norm(outside)
+            room_tone(synth, d, seed, 250, 0.05)
+            + 0.25 * fridge(synth, d, seed)
+            + 0.9 * norm(outside)
         )
 
     return bed(synth, make, 0.22)

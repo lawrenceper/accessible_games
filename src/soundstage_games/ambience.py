@@ -243,7 +243,9 @@ BRANCH = _event(
 CAR = _event(
     "car", sound.dry_car, "A car passes", "A car driving past.", 4, 12, spread=0.0
 )
-HORN = _event("horn", sound.horn, "A car horn", "A car horn a few streets away.", 15, 40)
+HORN = _event(
+    "horn", sound.horn, "A car horn", "A car horn a few streets away.", 15, 40
+)
 THUNDER = _event(
     "thunder",
     sound.thunder,
@@ -345,7 +347,11 @@ AMBIENCES: dict[str, Ambience] = {
             sound.city_bed,
             FootstepMix(
                 "concrete",
-                (Patch("metal", 0.04, 2, 4), Patch("tile", 0.03), Patch("gravel", 0.02)),
+                (
+                    Patch("metal", 0.04, 2, 4),
+                    Patch("tile", 0.03),
+                    Patch("gravel", 0.02),
+                ),
             ),
             (
                 CAR,
@@ -423,7 +429,11 @@ AMBIENCES: dict[str, Ambience] = {
             "Big room",
             "A big, echoing room.",
             sound.big_room_bed,
-            FootstepMix("tile", (Patch("concrete", 0.05),), Room(1.4, damping=0.5, early=0.5, predelay=0.015, mix=0.3)),
+            FootstepMix(
+                "tile",
+                (Patch("concrete", 0.05),),
+                Room(1.4, damping=0.5, early=0.5, predelay=0.015, mix=0.3),
+            ),
             (
                 _event(
                     "clank",
@@ -441,7 +451,11 @@ AMBIENCES: dict[str, Ambience] = {
             "Medium room",
             "A quiet room.",
             sound.medium_room_bed,
-            FootstepMix("wood", (Patch("carpet", 0.06),), Room(0.6, damping=0.5, early=0.6, predelay=0.008, mix=0.22)),
+            FootstepMix(
+                "wood",
+                (Patch("carpet", 0.06),),
+                Room(0.6, damping=0.5, early=0.6, predelay=0.008, mix=0.22),
+            ),
             (FLOOR_CREAK,),
             indoor=True,
         ),
@@ -450,7 +464,11 @@ AMBIENCES: dict[str, Ambience] = {
             "Small room",
             "A small, close room.",
             sound.small_room_bed,
-            FootstepMix("carpet", (Patch("wood", 0.06),), Room(0.25, damping=0.6, early=0.7, mix=0.14)),
+            FootstepMix(
+                "carpet",
+                (Patch("wood", 0.06),),
+                Room(0.25, damping=0.6, early=0.7, mix=0.14),
+            ),
             indoor=True,
         ),
         Ambience(
@@ -459,7 +477,9 @@ AMBIENCES: dict[str, Ambience] = {
             "A fridge humming, with traffic outside.",
             sound.apartment_bed,
             FootstepMix(
-                "wood", (Patch("tile", 0.05), Patch("carpet", 0.05)), Room(0.4, damping=0.6, early=0.6, predelay=0.005, mix=0.15)
+                "wood",
+                (Patch("tile", 0.05), Patch("carpet", 0.05)),
+                Room(0.4, damping=0.6, early=0.6, predelay=0.005, mix=0.15),
             ),
             (
                 _event(
@@ -487,7 +507,9 @@ AMBIENCES: dict[str, Ambience] = {
             "A ticking clock in a quiet house.",
             sound.house_bed,
             FootstepMix(
-                "carpet", (Patch("wood", 0.06), Patch("tile", 0.04)), Room(0.5, damping=0.55, early=0.6, predelay=0.005, mix=0.18)
+                "carpet",
+                (Patch("wood", 0.06), Patch("tile", 0.04)),
+                Room(0.5, damping=0.55, early=0.6, predelay=0.005, mix=0.18),
             ),
             (FLOOR_CREAK,),
             indoor=True,
@@ -498,7 +520,9 @@ AMBIENCES: dict[str, Ambience] = {
             "A grand, echoing hall with a grandfather clock.",
             sound.mansion_bed,
             FootstepMix(
-                "wood", (Patch("tile", 0.06), Patch("carpet", 0.05)), Room(2.0, damping=0.4, early=0.5, predelay=0.03, mix=0.35)
+                "wood",
+                (Patch("tile", 0.06), Patch("carpet", 0.05)),
+                Room(2.0, damping=0.4, early=0.5, predelay=0.03, mix=0.35),
             ),
             (
                 _event(
@@ -518,7 +542,11 @@ AMBIENCES: dict[str, Ambience] = {
             "DIY recording studio",
             "A DIY recording studio: a computer fan and a hushed room.",
             sound.studio_bed,
-            FootstepMix("carpet", (Patch("concrete", 0.04),), Room(0.15, damping=0.8, early=0.3, mix=0.06)),
+            FootstepMix(
+                "carpet",
+                (Patch("concrete", 0.04),),
+                Room(0.15, damping=0.8, early=0.3, mix=0.06),
+            ),
             (
                 _event(
                     "mouse",
@@ -591,9 +619,7 @@ def get_ambience(name: str) -> Ambience:
 # ==================================================================
 
 
-def room_step(
-    recipe: sound.Recipe, room: Room
-) -> sound.Recipe:
+def room_step(recipe: sound.Recipe, room: Room) -> sound.Recipe:
     """
     Turn a footstep recipe into one that echoes like a room, just as
     loud at its peak as the dry step.
