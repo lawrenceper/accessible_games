@@ -30,6 +30,8 @@ Games name things for mono assist with area.track(name, x, y, priority) or play_
 
 Games move the player between places with area.set_zone(name), using a built-in ambience. Footsteps made with area.footsteps() and no surface follow the zone's ground; passing a surface keeps the game's own.
 
+Indoors, effects, footsteps and ambience events echo by themselves. Games register long loops and cues that must stay crisp with reverb=False.
+
 Every number the framework or a game speaks goes through Number, so it's spoken in words, like f"{Number(3)} of {Number(7)}".
 
 Speech errors must never crash a game. The broad exception catches in speech.py are on purpose and marked with noqa comments.
@@ -107,9 +109,11 @@ game_area.py: GameArea (with track, play_at, area.mono, set_zone, area.ambience 
 
 synth.py: Synth, the sound building blocks, including room_reverb.
 
-reverb.py: the convolution reverb behind Synth.room_reverb, ported from convoluted reverb (MIT): synthetic impulse responses with damping, early reflections, stereo widening and pre-delay.
+reverb.py: the convolution reverb behind Synth.room_reverb, ported from convoluted reverb (MIT): synthetic impulse responses with damping, early reflections, a separate tail for each ear and pre-delay.
 
-mixer.py: Mixer, Handle, Glide, buses (ui, effects, footsteps, ambience, music), panning, muffled copies and the mono mixdown (MONO_MODES).
+reverb_loader.py: ReverbLoader (app.sounds.reverb) and Room. It makes echo-only copies of sounds for the room the player is in, on a background thread, caches them in the cache folder's reverb folder, and hands them to the Mixer a few a frame. Until an echo is ready the sound plays dry.
+
+mixer.py: Mixer, Handle, Glide, buses (ui, effects, footsteps, ambience, music), panning, muffled copies, the mono mixdown (MONO_MODES), and echoes: play_echo plays a sound's echo on its own channel, leaning ECHO_LEAN toward the sound, at the reverb volume, folded onto the loop with wrap_loop when the sound loops.
 
 mono_assist.py: MonoAssist and NamedSource: direction zones, time to contact, callouts with the one second cooldown, into-view chimes, the front sonar and F2's readout.
 
@@ -123,19 +127,19 @@ positional.py: Listener, place() and PositionalSound.
 
 ui_sounds.py: the built-in ui.* interface sounds, plus the ui.volume.* samples (a bell, or a footstep for footsteps), which play on the bus a volume slider changes while the settings dialog is open.
 
-footstep_sounds.py and footsteps.py: the 15 built-in footstep surfaces, on the footsteps bus and made louder to match its 70 percent default, and the Footsteps class, which can follow a zone's ground with patches of other surfaces and indoor echo.
+footstep_sounds.py and footsteps.py: the 15 built-in footstep surfaces, on the footsteps bus and made louder to match its 70 percent default, and the Footsteps class, which can follow a zone's ground with patches of other surfaces.
 
-ambience.py: the 16 built-in ambiences (AMBIENCES, OUTDOOR, INDOOR), each a bed, random events and a FootstepMix of Patch and Room, plus register_ambiences and the AmbiencePlayer that plays a GameArea's zone.
+ambience.py: the 31 built-in ambiences (AMBIENCES) in three categories (OUTDOOR, INDOOR, SPECIAL), each a bed, random events, a FootstepMix of Patches and, for indoor and special places, a Room, plus register_ambiences and the AmbiencePlayer that plays a GameArea's zone and tells the reverb loader its room.
 
 ambience_sounds.py: the recipes for every ambience bed and event.
 
-sound_tutorial.py: SoundTutorial, the automatic "Learn game sounds" menu, which adds the mono assist sounds last while mono assist is on and leaves out echoing indoor footsteps.
+sound_tutorial.py: SoundTutorial, the automatic "Learn game sounds" menu, which adds the mono assist sounds last while mono assist is on.
 
 captions.py: Captions, the optional on-screen caption view.
 
 settings.py: Setting, ListSetting, SliderSetting, BoolSetting, Settings (one JSON file plus a backup that restores broken settings, looked up by name) and slider_stops. Games pass their settings to App(settings=[...]) and read them with app.settings["Name"].
 
-soundstage_settings.py: Soundstage's own shared settings (volumes including footsteps, mono assist and its warning time, wrap sound, hints, captions), in app.soundstage_settings. App._apply_setting makes each change heard.
+soundstage_settings.py: Soundstage's own shared settings (volumes including footsteps, mono assist and its warning time, Reverb and Reverb volume, wrap sound, hints, captions), in app.soundstage_settings. App._apply_setting makes each change heard.
 
 settings_dialog.py: SettingsDialog, the one settings dialog, with the game's settings first and Soundstage's after. Changes are live, OK saves and Cancel undoes. App.open_settings and primary plus comma open it.
 
@@ -153,7 +157,7 @@ pygame can't filter a sound while it plays, so positional sounds play a bright a
 
 Sounds are made in App.start. Playing a registered sound before then raises a RuntimeError.
 
-The cache fingerprint covers a recipe's own file, synth.py and reverb.py. If you change a helper in another file, delete the cache folder. Echoing indoor footsteps are made in ambience.py from footstep_sounds.py recipes, so changing a footstep recipe needs the cache folder deleted too.
+The cache fingerprint covers a recipe's own file, synth.py and reverb.py. If you change a helper in another file, delete the cache folder. Cached echoes are named after the dry sound itself, so they never go stale, but old ones are never cleaned up.
 
 ui bus sounds are never captioned, and screens that override announce must accept prefix.
 
