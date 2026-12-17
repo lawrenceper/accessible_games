@@ -42,11 +42,12 @@ class DefinitionCounter(ast.NodeVisitor):
 
 def fibonacci(n):
     """a playful Fibonacci Easter egg added to the test, because I love Fibonacci, and to make testing seem more fun.
-    
+
     Args:
         n (int): the last fibonacci number of which to generate
     returns:
         str() of all the Fibonacci numbers up to n
+    """
 
     fib_list = [0, 1]
     while len(fib_list) < n:
@@ -92,4 +93,4 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     terminalreporter.write_line(f"Methods: {counter.methods}")
     if unparsable:
         terminalreporter.write_line(f"Files with syntax errors (skipped): {unparsable}")
-    terminalreporter.write_line(fibonacci(30)
+    terminalreporter.write_line(fibonacci(30))
