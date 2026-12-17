@@ -33,6 +33,7 @@ SPEECH_RATE = "Speech rate"
 SPEECH_VOLUME = "Speech volume"
 VOICE = "Voice"
 PITCH = "Pitch"
+USE_SCREEN_READER = "Use screen reader"
 EFFECTS_VOLUME = "Effects volume"
 FOOTSTEPS_VOLUME = "Footsteps volume"
 AMBIENCE_VOLUME = "Ambience volume"
@@ -187,6 +188,18 @@ def soundstage_settings(path: str | Path | None = None) -> Settings:
         ),
     )
     voice_settings = [
+        # Off by default, so the game sounds the same everywhere until
+        # the player asks for their screen reader.
+        BoolSetting(
+            USE_SCREEN_READER,
+            default=False,
+            hint=(
+                "Talks through your running screen reader, with its own "
+                "voice and speed. Speech rate, volume, pitch and voice then "
+                "only change the game's own voice."
+            ),
+            group=speech,
+        ),
         SliderSetting(
             SPEECH_RATE,
             0,

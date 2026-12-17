@@ -21,7 +21,9 @@ Settings named in hidden are left out, like Pitch when the computer's
 speech can't change it.
 
 The Voice setting is shown as two combo boxes, Voice language and Voice,
-followed by a Test voice button. Moving through Voice language switches
+followed by a Test system voice button, which always uses the game's
+own voice. Use screen reader is followed by a Test screen reader button,
+so the player can hear their screen reader works before checking it. Moving through Voice language switches
 to a voice in that language right away (see VoiceCatalog.pick_for) and
 fills the Voice combo box with that language's voices, so each language
 is spoken in its own voice.
@@ -35,15 +37,21 @@ from .controls import Button, Checkbox, ComboBox, Control, Group, Slider
 from .dialog import Dialog
 from .screens import joined
 from .settings import BoolSetting, ListSetting, Setting, Settings, SliderSetting
-from .soundstage_settings import VoiceSetting
+from .soundstage_settings import USE_SCREEN_READER, VoiceSetting
 from .voices import VoiceCatalog
 
-# What the Test voice button says.
+# What the Test system voice button says.
 VOICE_SAMPLE = (
     "This is how your games will sound. The quick brown fox jumps over the lazy dog."
 )
+# What the Test screen reader button says.
+SCREEN_READER_SAMPLE = (
+    "This is your screen reader. Check Use screen reader to have the game "
+    "talk through it."
+)
 VOICE_LANGUAGE = "Voice language"
-TEST_VOICE = "Test voice"
+TEST_VOICE = "Test system voice"
+TEST_SCREEN_READER = "Test screen reader"
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable
@@ -166,11 +174,33 @@ class SettingsDialog(Dialog):
                     groups[name].add(control)
             else:
                 groups[name].add(control_for(setting))
+            if setting.name == USE_SCREEN_READER:
+                groups[name].add(self._screen_reader_test())
+
+    def _screen_reader_test(self) -> Button:
+        """
+        Make the Test screen reader button.
+
+        Returns:
+            The button.
+        """
+
+        return Button(
+            TEST_SCREEN_READER,
+            on_press=lambda values: self.app.speaker.test_screen_reader(
+                SCREEN_READER_SAMPLE
+            ),
+            closes=False,
+            hint=(
+                "Reads a sample sentence through your screen reader, so you "
+                "can hear it works before checking Use screen reader."
+            ),
+        )
 
     def _voice_controls(self, setting: VoiceSetting) -> list[Control]:
         """
-        Make the Voice language and Voice combo boxes and the Test voice
-        button, which together change the Voice setting.
+        Make the Voice language and Voice combo boxes and the Test system
+        voice button, which together change the Voice setting.
 
         Args:
             setting: The Voice setting.
@@ -243,9 +273,12 @@ class SettingsDialog(Dialog):
         voice_box.hint = joined(setting.hint, voice_box.hint)
         test = Button(
             TEST_VOICE,
-            on_press=lambda values: self.speak(VOICE_SAMPLE),
+            on_press=lambda values: self.app.speaker.test_own_voice(VOICE_SAMPLE),
             closes=False,
-            hint="Reads a sample sentence with this voice, rate, volume and pitch.",
+            hint=(
+                "Reads a sample sentence with the game's own voice, rate, "
+                "volume and pitch, even while your screen reader is used."
+            ),
         )
         return [language_box, voice_box, test]
 

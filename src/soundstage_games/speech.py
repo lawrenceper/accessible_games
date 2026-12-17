@@ -6,7 +6,7 @@ never care which backend is underneath, so new backends (a screen
 reader, the macOS say command) can be added later without changing any
 game code.
 
-There are three Speakers so far:
+There are four Speakers so far:
 
     Pyttsx3Speaker           talks out loud with pyttsx3, using its
                              external loop mode, pumped once per frame
@@ -17,13 +17,21 @@ There are three Speakers so far:
                              pyttsx3's Linux driver can't run in
                              external loop mode and blocks while it
                              talks.
+    PrismSpeaker             talks through Prism, which reaches speech
+                             engines and screen readers on every
+                             platform. On trial: set SOUNDSTAGE_SPEECH
+                             to "prism".
     RecordingSpeaker         makes no sound at all. It just writes down
                              what it was asked to say, like a court
                              stenographer, so tests can check exactly
                              what a player would hear.
 
-Pyttsx3Speaker lives in pyttsx3_speaker.py and SpeechDispatcherSpeaker
-in speech_dispatcher.py, so this file only holds what every Speaker
+ScreenReaderSwitch wraps the game's Speaker and, while the Use screen
+reader setting is on, hands each line to the player's screen reader
+instead.
+
+Pyttsx3Speaker lives in pyttsx3_speaker.py, SpeechDispatcherSpeaker in
+speech_dispatcher.py and PrismSpeaker in prism_speaker.py, so this file only holds what every Speaker
 shares. default_speaker() picks the right one for the computer the game
 runs on.
 
@@ -47,12 +55,19 @@ HIGHEST_PITCH. Others ignore it, and the settings dialog hides Pitch.
 """
 
 import itertools
+import os
 import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from .voices import SYSTEM_VOICE, Voice, computer_language
+
+# The environment variable that tries Prism's speech engine: "prism".
+SPEECH_VARIABLE = "SOUNDSTAGE_SPEECH"
+
+# What Test screen reader says when there's no screen reader to test.
+NO_SCREEN_READER = "No screen reader is running."
 
 # How many spoken lines to remember. Plenty for the caption view and
 # tests, without growing forever during a long game.
@@ -322,6 +337,44 @@ class Speaker:
         """True if this Speaker can change pitch. Backends fill this in."""
         return False
 
+    @property
+    def supports_voice_settings(self) -> bool:
+        """True if this Speaker can change rate, volume and voice. A
+        screen reader speaks with the player's own, so it can't."""
+        return True
+
+    def set_screen_reader(self, on: bool) -> None:
+        """
+        Talk through the player's screen reader, or stop. Only a
+        ScreenReaderSwitch can, so other Speakers ignore it.
+
+        Args:
+            on: True to use the screen reader.
+        """
+
+    def test_screen_reader(self, text: str) -> None:
+        """
+        Say text through the player's screen reader, even while Use
+        screen reader is off, so they can hear it works first. Only a
+        ScreenReaderSwitch can reach one, so others say none is running.
+
+        Args:
+            text: What to say.
+        """
+
+        self.speak(NO_SCREEN_READER)
+
+    def test_own_voice(self, text: str) -> None:
+        """
+        Say text with the game's own voice, even while the screen reader
+        talks, so the Speech settings can be heard.
+
+        Args:
+            text: What to say.
+        """
+
+        self.speak(text)
+
     def voices(self) -> list[Voice]:
         """
         List the voices this Speaker can use. Backends fill this in.
@@ -547,17 +600,204 @@ class RecordingSpeaker(Speaker):
         self.speaking = False
 
 
+class ScreenReaderSwitch(Speaker):
+    """
+    Talks through a speech engine, or through the player's screen
+    reader while the Use screen reader setting is on.
+
+    Like a railway switch, it sends each line down one of two tracks.
+    It keeps the line of waiting messages itself, and hands one sentence
+    at a time to whichever Speaker is live, using that Speaker's own
+    small backend methods. The Speech settings always go to the engine,
+    which keeps the game's own voice ready even while the screen reader
+    talks, so the settings dialog keeps showing them.
+
+    The screen reader is only reached the first time it's switched on
+    or tested, and again after none was running.
+
+    The two test buttons borrow the other track for one sentence: the
+    borrowed Speaker stays live until it finishes or is stopped.
+    """
+
+    def __init__(
+        self,
+        engine: Speaker,
+        find_screen_reader: Callable[[], Speaker | None],
+    ) -> None:
+        """
+        Start talking through the engine.
+
+        Args:
+            engine: The Speaker for the game's own voice.
+            find_screen_reader: A function that returns a Speaker for
+                the running screen reader, or None if there isn't one.
+        """
+
+        # Set before the base class starts, because it calls _stop().
+        self.engine = engine
+        self.screen_reader: Speaker | None = None
+        self.using_screen_reader = False
+        self._find_screen_reader = find_screen_reader
+        # The Speaker borrowed for a test sentence, or None.
+        self._borrowed: Speaker | None = None
+        super().__init__()
+
+    @property
+    def live(self) -> Speaker:
+        """The Speaker talking now: the screen reader or the engine."""
+        if self._borrowed is not None:
+            return self._borrowed
+        if self.using_screen_reader and self.screen_reader is not None:
+            return self.screen_reader
+        return self.engine
+
+    def set_screen_reader(self, on: bool) -> None:
+        """
+        Switch to the screen reader or back to the engine, cutting off
+        whatever is being said.
+
+        Args:
+            on: True to use the screen reader.
+        """
+
+        if on == self.using_screen_reader:
+            return
+        self._stop()
+        if on:
+            self._reach_screen_reader()
+        self.using_screen_reader = on and self.screen_reader is not None
+
+    def _reach_screen_reader(self) -> None:
+        """Look for the screen reader, unless it's already been found."""
+        if self.screen_reader is None:
+            self.screen_reader = self._find_screen_reader()
+
+    def test_screen_reader(self, text: str) -> None:
+        """
+        Say text through the screen reader, whichever track is live, or
+        say that none is running.
+
+        Args:
+            text: What to say.
+        """
+
+        self._reach_screen_reader()
+        if self.screen_reader is None:
+            self.speak(NO_SCREEN_READER)
+        else:
+            self._say_with(self.screen_reader, text)
+
+    def test_own_voice(self, text: str) -> None:
+        """
+        Say text with the engine, whichever track is live.
+
+        Args:
+            text: What to say.
+        """
+
+        self._say_with(self.engine, text)
+
+    def _say_with(self, speaker: Speaker, text: str) -> None:
+        """
+        Cut off current speech and say one sentence through a Speaker.
+
+        Args:
+            speaker: The engine or the screen reader.
+            text: What to say.
+        """
+
+        self.silence()
+        self._borrowed = speaker
+        self.speak(text, interrupt=False)
+
+    @property
+    def supports_pitch(self) -> bool:
+        """True if the engine can change pitch."""
+        return self.engine.supports_pitch
+
+    @property
+    def supports_voice_settings(self) -> bool:
+        """True if the engine can change rate, volume and voice."""
+        return self.engine.supports_voice_settings
+
+    def voices(self) -> list[Voice]:
+        """
+        List the engine's voices.
+
+        Returns:
+            The engine's voices.
+        """
+
+        return self.engine.voices()
+
+    @property
+    def system_language(self) -> str:
+        """The language the engine's own voice speaks."""
+        return self.engine.system_language
+
+    def _say(self, text: str) -> None:
+        """
+        Hand text to the live Speaker.
+
+        Args:
+            text: What to say.
+        """
+
+        self.live._say(text)
+
+    def _stop(self) -> None:
+        """Stop the live Speaker, and give back a borrowed one."""
+        self.live._stop()
+        self._borrowed = None
+
+    def _apply_voice_settings(self) -> None:
+        """Hand the rate, volume, voice and pitch to the engine."""
+        self.engine.rate = self.rate
+        self.engine.volume = self.volume
+        self.engine.voice = self.voice
+        self.engine.pitch = self.pitch
+        self.engine._apply_voice_settings()
+
+    def pump(self) -> None:
+        """Let the live Speaker do its work, giving back a borrowed one
+        once its sentence is done."""
+        self.live.pump()
+        if self._borrowed is not None and not self._borrowed.is_speaking:
+            self._borrowed = None
+
+    @property
+    def is_speaking(self) -> bool:
+        """True while the live Speaker is talking."""
+        return self.live.is_speaking
+
+    def shutdown(self) -> None:
+        """Shut down the engine and the screen reader."""
+        self.engine.shutdown()
+        if self.screen_reader is not None:
+            self.screen_reader.shutdown()
+
+
 def default_speaker() -> Speaker:
     """
     The best Speaker for this computer: speech-dispatcher on Linux, and
     pyttsx3 everywhere else. (pyttsx3's Linux driver can't run in
-    external loop mode, so it isn't an option there.)
+    external loop mode, so it isn't an option there.) Setting
+    SOUNDSTAGE_SPEECH to "prism" tries Prism's speech engine instead,
+    falling back to those if Prism can't start.
 
     Returns:
         The new Speaker.
     """
 
-    # Imported here, because both backends import Speaker from this file.
+    # Imported here, because the backends import Speaker from this file.
+    choice = os.environ.get(SPEECH_VARIABLE, "").strip().lower()
+    if choice == "prism":
+        from . import prism_speaker
+
+        speaker = prism_speaker.PrismSpeaker()
+        if speaker.backend_name:
+            print(f"Speaking through Prism's {speaker.backend_name}.")
+            return speaker
     if sys.platform.startswith("linux"):
         from . import speech_dispatcher
 

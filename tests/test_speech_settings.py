@@ -397,6 +397,8 @@ def test_the_speech_group_comes_first_with_its_controls(app):
     speech = dialog.children[0]
     assert speech.name == "Speech"
     assert [c.name for c in speech.children] == [
+        "Use screen reader",
+        "Test screen reader",
         SPEECH_RATE,
         SPEECH_VOLUME,
         "Pitch",

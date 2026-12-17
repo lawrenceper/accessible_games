@@ -351,6 +351,8 @@ def tab_to(app, name):
 def test_pitch_comes_before_the_voice_so_test_voice_stays_last(app):
     speech = open_dialog(app).children[0]
     assert [c.name for c in speech.children] == [
+        "Use screen reader",
+        "Test screen reader",
         SPEECH_RATE,
         SPEECH_VOLUME,
         PITCH,

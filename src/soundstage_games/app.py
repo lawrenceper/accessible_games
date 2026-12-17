@@ -59,12 +59,13 @@ from .soundstage_settings import (
     SOUND_CAPTIONS,
     SPEECH_RATE,
     SPEECH_VOLUME,
+    USE_SCREEN_READER,
     VOICE,
     VOLUME_BUSES,
     WRAP_SOUND,
     soundstage_settings,
 )
-from .speech import RecordingSpeaker, default_speaker
+from .speech import RecordingSpeaker, ScreenReaderSwitch, default_speaker
 from .synth import Synth
 from .ui_sounds import VOLUME_SAMPLE_BUSES, register_ui_sounds
 from .voices import VoiceCatalog
@@ -74,6 +75,21 @@ if TYPE_CHECKING:
     from .speech import Speaker
 
 WINDOW_SIZE = (800, 600)
+
+
+def find_screen_reader() -> Speaker | None:
+    """
+    Reach the player's running screen reader, for the Use screen reader
+    setting.
+
+    Returns:
+        A Speaker for the screen reader, or None if none is running.
+    """
+
+    # Imported here, so Prism only starts when it's asked for.
+    from .prism_speaker import running_screen_reader
+
+    return running_screen_reader()
 
 # Setting this environment variable to 1 turns the caption view on for
 # any game, without changing its code, like for a sighted helper.
@@ -517,7 +533,7 @@ class App:
                 setting.scaled, 0 if at_once else DEFAULT_GLIDE
             )
         elif (
-            name in (SPEECH_RATE, SPEECH_VOLUME, VOICE, PITCH)
+            name in (SPEECH_RATE, SPEECH_VOLUME, VOICE, PITCH, USE_SCREEN_READER)
             and self._speaker is not None
         ):
             # Speech that hasn't started yet gets these when it does.
@@ -526,7 +542,7 @@ class App:
     def _apply_speech_settings(self, speaker: Speaker) -> None:
         """
         Hand a Speaker the Speech rate, Speech volume, Voice and Pitch
-        settings.
+        settings, and switch it to or from the screen reader.
 
         Args:
             speaker: The game's Speaker.
@@ -536,6 +552,7 @@ class App:
         speaker.set_volume(self.soundstage_settings[SPEECH_VOLUME])
         speaker.set_voice(self.soundstage_settings[VOICE])
         speaker.set_pitch(self.soundstage_settings[PITCH])
+        speaker.set_screen_reader(self.soundstage_settings[USE_SCREEN_READER])
 
     @property
     def voice_catalog(self) -> VoiceCatalog:
@@ -599,9 +616,24 @@ class App:
                 self.settings,
                 self.soundstage_settings,
                 self.voice_catalog,
-                hidden=() if self.speaker.supports_pitch else (PITCH,),
+                hidden=self._hidden_settings(),
             )
         )
+
+    def _hidden_settings(self) -> tuple[str, ...]:
+        """
+        Work out which Speech settings the game's Speaker can't change,
+        so the settings dialog leaves them out.
+
+        Returns:
+            The names of the settings to hide.
+        """
+
+        if not self.speaker.supports_voice_settings:
+            return (SPEECH_RATE, SPEECH_VOLUME, VOICE, PITCH)
+        if not self.speaker.supports_pitch:
+            return (PITCH,)
+        return ()
 
     # ---------- the screen stack ----------
 
@@ -742,7 +774,7 @@ class App:
         # Speech starts lazily, after the window exists, because on
         # macOS it's happiest starting once pygame is up.
         if self._speaker is None:
-            self._speaker = default_speaker()
+            self._speaker = ScreenReaderSwitch(default_speaker(), find_screen_reader)
             self._speaker.listeners.append(self.captions.add_speech)
             self._apply_speech_settings(self._speaker)
         return self._speaker

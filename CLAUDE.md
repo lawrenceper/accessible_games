@@ -95,9 +95,11 @@ keys.py: KeyEvent, translate (pygame keys to framework names, with any other key
 
 screens.py: Screen, the base for everything on the stack, with where_am_i() for F2, and joined().
 
-speech.py: Speaker, with the keyed and prioritized queue (LOW, NORMAL, HIGH, URGENT, and CALLOUT plus 1 to 5 for mono assist callouts), skip(), listeners, set_rate, set_volume, set_voice and voices(). Also RecordingSpeaker (tests) and default_speaker(), which picks a backend.
+speech.py: Speaker, with the keyed and prioritized queue (LOW, NORMAL, HIGH, URGENT, and CALLOUT plus 1 to 5 for mono assist callouts), skip(), listeners, set_rate, set_volume, set_voice, set_pitch and voices(). Also RecordingSpeaker (tests), ScreenReaderSwitch (which App wraps around the default Speaker, sending live speech to the player's screen reader while Use screen reader is on, and lending either voice to the two test buttons) and default_speaker(), which picks a backend (SOUNDSTAGE_SPEECH=prism tries Prism's speech engine).
 
 pyttsx3_speaker.py: Pyttsx3Speaker (macOS and Windows). It sends rate, volume and voice just before each sentence, because pyttsx3's stop() drops queued changes.
+
+prism_speaker.py: PrismSpeaker, which talks through Prism (the prismatoid package) to a speech engine or a screen reader, and running_screen_reader().
 
 speech_dispatcher.py: SpeechDispatcherSpeaker (Linux, speaking SSIP over a socket), which lists voices on a second connection and reconnects to put a setting back to its default.
 
@@ -145,9 +147,9 @@ captions.py: Captions, the optional on-screen caption view.
 
 settings.py: Setting, ListSetting, SliderSetting, BoolSetting, Settings (one JSON file plus a backup that restores broken settings, looked up by name) and slider_stops. Games pass their settings to App(settings=[...]) and read them with app.settings["Name"].
 
-soundstage_settings.py: Soundstage's own shared settings (Speech rate, Speech volume and Voice, volumes including footsteps, mono assist and its warning time, Reverb and Reverb volume, wrap sound, hints, captions), in app.soundstage_settings. App._apply_setting makes each change heard.
+soundstage_settings.py: Soundstage's own shared settings (Use screen reader, Speech rate, Speech volume, Pitch and Voice, volumes including footsteps, mono assist and its warning time, Reverb and Reverb volume, wrap sound, hints, captions), in app.soundstage_settings. App._apply_setting makes each change heard.
 
-settings_dialog.py: SettingsDialog, the one settings dialog, with the game's settings first and Soundstage's after. Changes are live, OK saves and Cancel undoes. App.open_settings and primary plus comma open it.
+settings_dialog.py: SettingsDialog, the one settings dialog, with the game's settings first and Soundstage's after. Changes are live, OK saves and Cancel undoes. The Speech group has Test screen reader and Test system voice buttons. App.open_settings and primary plus comma open it.
 
 number.py: Number. typed.py: Typed.
 

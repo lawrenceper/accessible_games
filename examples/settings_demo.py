@@ -15,7 +15,7 @@ stop the music by itself, using the setting's on_change.
 The Speech group changes the game's own voice. Move Speech rate or
 Speech volume to hear each new value spoken at that rate or volume.
 Move through Voice language to hear each language named in one of its
-voices, pick a voice in the Voice combo box, and press Test voice to hear
+voices, pick a voice in the Voice combo box, and press Test system voice to hear
 a sample sentence. Going back to your computer's own language goes back
 to System default.
 
