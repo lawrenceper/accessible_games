@@ -399,6 +399,7 @@ def test_the_speech_group_comes_first_with_its_controls(app):
     assert [c.name for c in speech.children] == [
         SPEECH_RATE,
         SPEECH_VOLUME,
+        "Pitch",
         VOICE_LANGUAGE,
         VOICE,
         TEST_VOICE,

@@ -19,13 +19,20 @@ from .footstep_sounds import FOOTSTEPS_DEFAULT_VOLUME
 from .number import Number
 from .reverb_loader import DEFAULT_MODE, MODES
 from .settings import BoolSetting, ListSetting, Setting, Settings, SliderSetting
-from .speech import DEFAULT_RATE, DEFAULT_VOLUME
+from .speech import (
+    DEFAULT_PITCH,
+    DEFAULT_RATE,
+    DEFAULT_VOLUME,
+    HIGHEST_PITCH,
+    LOWEST_PITCH,
+)
 from .voices import SYSTEM_VOICE
 
 # The settings' names, which are also their keys in settings.json.
 SPEECH_RATE = "Speech rate"
 SPEECH_VOLUME = "Speech volume"
 VOICE = "Voice"
+PITCH = "Pitch"
 EFFECTS_VOLUME = "Effects volume"
 FOOTSTEPS_VOLUME = "Footsteps volume"
 AMBIENCE_VOLUME = "Ambience volume"
@@ -106,6 +113,27 @@ def seconds_label(seconds: float) -> str:
     return f"{Number(seconds)} {unit}"
 
 
+def pitch_label(semitones: float) -> str:
+    """
+    Say a pitch in words.
+
+    Args:
+        semitones: How many semitones above (or below, when negative)
+            the voice's own pitch.
+
+    Returns:
+        "Normal", or words like "two semitones higher" or "one semitone
+        lower".
+    """
+
+    if semitones == 0:
+        return "Normal"
+    steps = abs(semitones)
+    unit = "semitone" if steps == 1 else "semitones"
+    direction = "higher" if semitones > 0 else "lower"
+    return f"{Number(steps)} {unit} {direction}"
+
+
 def soundstage_settings(path: str | Path | None = None) -> Settings:
     """
     Make Soundstage's own settings, all at their defaults.
@@ -180,6 +208,21 @@ def soundstage_settings(path: str | Path | None = None) -> Settings:
             default=DEFAULT_VOLUME,
             unit="percent",
             hint="How loud the game talks.",
+            group=speech,
+        ),
+        # Hidden in the settings dialog when the computer's speech can't
+        # change pitch, like on Windows.
+        SliderSetting(
+            PITCH,
+            LOWEST_PITCH,
+            HIGHEST_PITCH,
+            1,
+            default=DEFAULT_PITCH,
+            describe=pitch_label,
+            hint=(
+                "How high or low the voice is, a semitone a press. Some "
+                "voices stop changing before the ends."
+            ),
             group=speech,
         ),
         VoiceSetting(

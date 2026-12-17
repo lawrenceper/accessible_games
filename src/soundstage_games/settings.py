@@ -365,6 +365,7 @@ class SliderSetting(Setting):
         group: str = "",
         on_change: Callable[[Setting], None] | None = None,
         unit: str = "",
+        describe: Callable[[float], str] | None = None,
     ) -> None:
         """
         Make a slider setting.
@@ -386,6 +387,8 @@ class SliderSetting(Setting):
             unit: What the value counts, like "percent", so the slider
                 speaks the real value with it, like "ten percent",
                 instead of a percentage of the range.
+            describe: A function that turns the value into words, like
+                "two semitones higher", for the slider to speak instead.
 
         Raises:
             TypeError: If minimum, maximum or step isn't an int.
@@ -403,6 +406,7 @@ class SliderSetting(Setting):
         self.scale = scale
         self.show_value = show_value
         self.unit = unit
+        self.describe = describe
         self.stops = slider_stops(minimum, maximum, step)
         start = minimum if default is None else self._snap(default)
         super().__init__(name, start, hint, group, on_change)

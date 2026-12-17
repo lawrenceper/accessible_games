@@ -40,7 +40,10 @@ long). The line hands the backend one message at a time.
 Every Speaker can also change its rate, volume and voice (set_rate,
 set_volume and set_voice), which the Speech settings use, and list the
 voices it has (voices). Rate and volume are percentages: fifty percent
-rate and a hundred percent volume are the computer's own.
+rate and a hundred percent volume are the computer's own. Speakers
+whose supports_pitch is True can also change pitch (set_pitch), in
+semitones from the voice's own pitch, from LOWEST_PITCH to
+HIGHEST_PITCH. Others ignore it, and the settings dialog hides Pitch.
 """
 
 import itertools
@@ -73,6 +76,13 @@ CALLOUT = 10
 # The computer's own rate and volume, as the Speech settings say them.
 DEFAULT_RATE = 50
 DEFAULT_VOLUME = 100
+
+# Pitch, in semitones from the voice's own. Measured by ear and by
+# recording, both the Mac's voices and eSpeak NG stop going lower about
+# four semitones down and stop going higher about nine up.
+DEFAULT_PITCH = 0
+LOWEST_PITCH = -4
+HIGHEST_PITCH = 8
 
 # What a message can say: text (or anything that turns into text, like a
 # Number), or a function that returns it at the moment of speaking.
@@ -147,6 +157,7 @@ class Speaker:
         self.rate = DEFAULT_RATE
         self.volume = DEFAULT_VOLUME
         self.voice = SYSTEM_VOICE
+        self.pitch = DEFAULT_PITCH
 
     def speak(
         self,
@@ -256,7 +267,7 @@ class Speaker:
         """The most recent line spoken, or None."""
         return self.history[-1] if self.history else None
 
-    # ---------- rate, volume and voice ----------
+    # ---------- rate, volume, voice and pitch ----------
 
     def set_rate(self, percent: int) -> None:
         """
@@ -292,6 +303,24 @@ class Speaker:
 
         self.voice = voice_id
         self._apply_voice_settings()
+
+    def set_pitch(self, semitones: int) -> None:
+        """
+        Change how high or low speech is, from the next sentence on. A
+        Speaker that can't change pitch ignores it.
+
+        Args:
+            semitones: From LOWEST_PITCH to HIGHEST_PITCH. Zero is the
+                voice's own pitch.
+        """
+
+        self.pitch = max(LOWEST_PITCH, min(HIGHEST_PITCH, semitones))
+        self._apply_voice_settings()
+
+    @property
+    def supports_pitch(self) -> bool:
+        """True if this Speaker can change pitch. Backends fill this in."""
+        return False
 
     def voices(self) -> list[Voice]:
         """
@@ -406,7 +435,7 @@ class Speaker:
         """Stop talking right now. Backends fill this in."""
 
     def _apply_voice_settings(self) -> None:
-        """Put rate, volume and voice to work. Backends fill this in."""
+        """Put rate, volume, voice and pitch to work. Backends fill this in."""
 
     def pump(self) -> None:
         """Let the backend do its work. update() calls it once a frame."""
@@ -435,13 +464,17 @@ class RecordingSpeaker(Speaker):
     one leaves speaking True until the test calls finish(), so tests can
     check what waits in line and what cuts in.
 
-    Tests can hand it voices to pretend the computer has. It remembers
-    the rate, volume and voice it was given, and voice_history lists
-    each voice it switched to.
+    Tests can hand it voices to pretend the computer has, and say
+    whether it pretends it can change pitch. It remembers the rate,
+    volume, voice and pitch it was given, and voice_history lists each
+    voice it switched to.
     """
 
     def __init__(
-        self, voices: list[Voice] | None = None, system_language: str = "en-US"
+        self,
+        voices: list[Voice] | None = None,
+        system_language: str = "en-US",
+        supports_pitch: bool = True,
     ) -> None:
         """
         Start with an empty history, no silences counted, and quiet.
@@ -451,6 +484,7 @@ class RecordingSpeaker(Speaker):
                 none.
             system_language: The language to pretend the computer's own
                 voice speaks.
+            supports_pitch: Whether to pretend it can change pitch.
         """
 
         super().__init__()
@@ -460,6 +494,12 @@ class RecordingSpeaker(Speaker):
         self.voice_history: list[str] = []
         self._voices = list(voices or [])
         self._system_language = system_language
+        self._supports_pitch = supports_pitch
+
+    @property
+    def supports_pitch(self) -> bool:
+        """Whether it pretends it can change pitch."""
+        return self._supports_pitch
 
     def voices(self) -> list[Voice]:
         """

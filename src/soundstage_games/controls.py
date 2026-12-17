@@ -534,6 +534,7 @@ class Slider(Control):
         on_change: Callable[[Slider], None] | None = None,
         hint: str = "Use the arrow keys to adjust.",
         unit: str = "",
+        describe: Callable[[float], str] | None = None,
         **traits: Any,
     ) -> None:
         """
@@ -554,6 +555,9 @@ class Slider(Control):
             unit: What the value counts, like "percent", to speak the
                 real value with it instead of a percentage of the range.
                 Empty text speaks the percentage of the range.
+            describe: A function that turns the value into words, like
+                "two semitones higher", used instead of a percentage or
+                unit when given.
             **traits: Any other AccessibleObject setting.
 
         Raises:
@@ -569,6 +573,7 @@ class Slider(Control):
         self.stops = slider_stops(minimum, maximum, step)
         self.show_value = show_value
         self.unit = unit
+        self.describe = describe
         self.big_step = big_step
         self.index = 0
         if value is not None:
@@ -591,9 +596,11 @@ class Slider(Control):
         real value after it when show_value is on, like "fifty percent,
         one point two five". A slider with a unit says its real value
         with the unit instead, like "ten percent" for a slider from 10
-        to 100.
+        to 100. A slider with describe says whatever describe says.
         """
 
+        if self.describe is not None:
+            return self.describe(self.value)
         if self.unit:
             return f"{Number(self.value)} {self.unit}"
         spoken = f"{Number(self.percent, places=0)} percent"

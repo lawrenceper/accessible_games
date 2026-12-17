@@ -53,6 +53,7 @@ from .soundstage_settings import (
     CONTROL_HINTS,
     HINT_DELAY,
     MONO_ASSIST,
+    PITCH,
     REVERB,
     REVERB_VOLUME,
     SOUND_CAPTIONS,
@@ -515,13 +516,17 @@ class App:
             self.mixer.set_reverb_volume(
                 setting.scaled, 0 if at_once else DEFAULT_GLIDE
             )
-        elif name in (SPEECH_RATE, SPEECH_VOLUME, VOICE) and self._speaker is not None:
+        elif (
+            name in (SPEECH_RATE, SPEECH_VOLUME, VOICE, PITCH)
+            and self._speaker is not None
+        ):
             # Speech that hasn't started yet gets these when it does.
             self._apply_speech_settings(self._speaker)
 
     def _apply_speech_settings(self, speaker: Speaker) -> None:
         """
-        Hand a Speaker the Speech rate, Speech volume and Voice settings.
+        Hand a Speaker the Speech rate, Speech volume, Voice and Pitch
+        settings.
 
         Args:
             speaker: The game's Speaker.
@@ -530,6 +535,7 @@ class App:
         speaker.set_rate(self.soundstage_settings[SPEECH_RATE])
         speaker.set_volume(self.soundstage_settings[SPEECH_VOLUME])
         speaker.set_voice(self.soundstage_settings[VOICE])
+        speaker.set_pitch(self.soundstage_settings[PITCH])
 
     @property
     def voice_catalog(self) -> VoiceCatalog:
@@ -593,6 +599,7 @@ class App:
                 self.settings,
                 self.soundstage_settings,
                 self.voice_catalog,
+                hidden=() if self.speaker.supports_pitch else (PITCH,),
             )
         )
 

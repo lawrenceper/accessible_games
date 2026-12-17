@@ -16,7 +16,7 @@ import subprocess
 import time
 from collections.abc import Callable
 
-from .speech import DEFAULT_RATE, DEFAULT_VOLUME, Speaker
+from .speech import DEFAULT_PITCH, DEFAULT_RATE, DEFAULT_VOLUME, Speaker
 from .voices import SYSTEM_VOICE, Voice, computer_language
 
 
@@ -52,12 +52,14 @@ class SpeechDispatcherSpeaker(Speaker):
     Orca was saying as the game launched stops and the game can speak
     right away. Reconnecting later doesn't cut Orca off again.
 
-    Rate, volume and voice: a fresh connection uses speech-dispatcher's
+    Rate, volume, voice and pitch: a fresh connection uses speech-dispatcher's
     own voice, rate and volume, so settings at those defaults send
     nothing. Others are sent with SET self, which changes only the
     game's own speech. Putting one back to the default hangs up and
     connects again, since SSIP can't say "go back to the default". Rate
-    and volume map straight onto SSIP's -100 to 100. Voices come from
+    and volume map straight onto SSIP's -100 to 100. Pitch is in
+    semitones, and SSIP_PER_SEMITONE of SSIP's pitch makes about a
+    semitone in eSpeak NG (other voices may differ). Voices come from
     every output module (like RHVoice and eSpeak NG), each id written
     "module/voice name". Listing them uses a second, short connection,
     so the game's own settings aren't disturbed.
@@ -65,6 +67,9 @@ class SpeechDispatcherSpeaker(Speaker):
 
     CLIENT_NAME = "soundstage"
     REPLY_TIMEOUT = 1.0
+
+    # How much of SSIP's -100 to 100 pitch makes about a semitone.
+    SSIP_PER_SEMITONE = 11
     RECONNECT_WAIT = 5.0
 
     # A safety net in case an "end" event never arrives: speech counts
@@ -217,7 +222,12 @@ class SpeechDispatcherSpeaker(Speaker):
         self._close()
         self._open()
 
-    # ---------- rate, volume and voice ----------
+    # ---------- rate, volume, voice and pitch ----------
+
+    @property
+    def supports_pitch(self) -> bool:
+        """Always True: SSIP has a pitch setting."""
+        return True
 
     def _apply_voice_settings(self) -> None:
         """Send the settings that changed, connecting again if one went
@@ -245,6 +255,9 @@ class SpeechDispatcherSpeaker(Speaker):
             wanted["rate"] = (f"SET self RATE {(self.rate - DEFAULT_RATE) * 2}",)
         if self.volume != DEFAULT_VOLUME:
             wanted["volume"] = (f"SET self VOLUME {self.volume * 2 - 100}",)
+        if self.pitch != DEFAULT_PITCH:
+            pitch = max(-100, min(100, self.pitch * self.SSIP_PER_SEMITONE))
+            wanted["pitch"] = (f"SET self PITCH {pitch}",)
         module, _, name = self.voice.partition("/")
         if self.voice != SYSTEM_VOICE and name:
             wanted["voice"] = (

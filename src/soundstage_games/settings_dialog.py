@@ -17,6 +17,9 @@ setting, which calls the setting's on_change. OK saves both settings
 files and says "Settings saved". Cancel or Escape puts every setting back
 the way it was when the dialog opened.
 
+Settings named in hidden are left out, like Pitch when the computer's
+speech can't change it.
+
 The Voice setting is shown as two combo boxes, Voice language and Voice,
 followed by a Test voice button. Moving through Voice language switches
 to a voice in that language right away (see VoiceCatalog.pick_for) and
@@ -43,7 +46,7 @@ VOICE_LANGUAGE = "Voice language"
 TEST_VOICE = "Test voice"
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable
 
 
 def control_for(setting: Setting) -> Control:
@@ -78,6 +81,7 @@ def control_for(setting: Setting) -> Control:
             value=setting.value,
             show_value=setting.show_value,
             unit=setting.unit,
+            describe=setting.describe,
             on_change=lambda slider: setting.set_value(slider.value),
         )
     elif isinstance(setting, ListSetting):
@@ -105,6 +109,7 @@ class SettingsDialog(Dialog):
         game_settings: Settings,
         soundstage_settings: Settings,
         voices: VoiceCatalog | None = None,
+        hidden: Collection[str] = (),
     ) -> None:
         """
         Make the settings dialog, with a control for every setting.
@@ -116,6 +121,8 @@ class SettingsDialog(Dialog):
             soundstage_settings: Soundstage's settings, shown after.
             voices: The computer's voices, for the Voice setting, or
                 None to offer only the computer's own voice.
+            hidden: Names of settings to leave out, like Pitch when the
+                computer's speech can't change it.
         """
 
         super().__init__(
@@ -127,6 +134,7 @@ class SettingsDialog(Dialog):
         self.game_settings = game_settings
         self.soundstage_settings = soundstage_settings
         self.voices = voices or VoiceCatalog([])
+        self.hidden = set(hidden)
         # What every setting was when the dialog opened, for Cancel.
         self._before = [
             (settings, settings.to_dict())
@@ -147,6 +155,8 @@ class SettingsDialog(Dialog):
 
         groups: dict[str, Group] = {}
         for setting in settings:
+            if setting.name in self.hidden:
+                continue
             name = setting.group or fallback
             if name not in groups:
                 groups[name] = Group(name)
@@ -235,7 +245,7 @@ class SettingsDialog(Dialog):
             TEST_VOICE,
             on_press=lambda values: self.speak(VOICE_SAMPLE),
             closes=False,
-            hint="Reads a sample sentence with this voice, rate and volume.",
+            hint="Reads a sample sentence with this voice, rate, volume and pitch.",
         )
         return [language_box, voice_box, test]
 

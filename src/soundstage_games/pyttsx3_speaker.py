@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from .speech import DEFAULT_RATE, DEFAULT_VOLUME, Speaker
+from .speech import DEFAULT_PITCH, DEFAULT_RATE, DEFAULT_VOLUME, Speaker
 from .voices import SYSTEM_VOICE, Voice, computer_language
 
 
@@ -40,6 +40,16 @@ class Pyttsx3Speaker(Speaker):
     every 25 percent above fifty and halves every 25 percent below, so
     a hundred percent is four times the computer's rate. Each voice has
     its own top speed, so the fastest stops may sound the same.
+
+    Pitch, on macOS only: pyttsx3's Mac driver says pitch isn't
+    supported, but Apple's speech synthesizer underneath it can change
+    its "pitch base", so this reaches past pyttsx3 and sets that
+    directly, the way the Accessible Running Game always has. Apple's
+    pitch base isn't in semitones: going up, a semitone is about
+    MAC_UNITS_UP of it, and going down about MAC_UNITS_DOWN. Switching
+    voices puts the pitch back to the new voice's own, so the pitch is
+    set again after every voice change, in pyttsx3's own queue, so it
+    always lands after the voice. On Windows, pitch isn't supported.
     """
 
     # The estimate is stretched by this much and padded by this many
@@ -49,6 +59,11 @@ class Pyttsx3Speaker(Speaker):
 
     # How many rate percent double the speed.
     RATE_DOUBLING = 25
+
+    # How much of Apple's pitch base makes a semitone, measured by
+    # recording Alex, Samantha and Daniel.
+    MAC_UNITS_UP = 1.4
+    MAC_UNITS_DOWN = 0.8
 
     def __init__(
         self,
@@ -82,6 +97,11 @@ class Pyttsx3Speaker(Speaker):
         self._system_voice_id: str | None = None
         self._system_rate = 200.0
         self._system_volume = 1.0
+        # Apple's speech synthesizer, when there is one to set pitch on,
+        # and its voice's own pitch base, read after each voice change.
+        self._mac_synth: Any = None
+        self._mac_base: float | None = None
+        self._spoken_pitch = DEFAULT_PITCH
 
         self._engine = engine
         if self._engine is None:
@@ -99,11 +119,18 @@ class Pyttsx3Speaker(Speaker):
         if volume is not None:
             self._system_volume = volume
 
+        self._mac_synth = _find_mac_synth(self._engine)
+
         try:
             self._engine.startLoop(False)
         except Exception as error:  # noqa: BLE001 - any failure means no speech
             print(f"Speech loop failed to start ({error}). Printing instead.")
             self._engine = None
+
+    @property
+    def supports_pitch(self) -> bool:
+        """True on macOS, where Apple's speech synthesizer was found."""
+        return self._mac_synth is not None
 
     @property
     def is_speaking(self) -> bool:
@@ -166,9 +193,11 @@ class Pyttsx3Speaker(Speaker):
         self._settings_changed = True
 
     def _send_voice_settings(self) -> None:
-        """Hand pyttsx3 the voice (if it changed), then rate and volume."""
+        """Hand pyttsx3 the voice (if it changed), then rate and volume,
+        then the pitch, if it or the voice changed."""
         self._settings_changed = False
-        if self.voice != self._spoken_voice:
+        voice_changed = self.voice != self._spoken_voice
+        if voice_changed:
             known = self.voice == SYSTEM_VOICE or any(
                 voice.id == self.voice for voice in self.voices()
             )
@@ -182,6 +211,35 @@ class Pyttsx3Speaker(Speaker):
         self._call("setProperty", "rate", self._system_rate * speed)
         loudness = self.volume / DEFAULT_VOLUME
         self._call("setProperty", "volume", self._system_volume * loudness)
+        if self._mac_synth is not None and (
+            voice_changed or self.pitch != self._spoken_pitch
+        ):
+            if voice_changed:
+                self._mac_base = None
+            self._spoken_pitch = self.pitch
+            # In pyttsx3's queue, so it lands after the voice change.
+            with contextlib.suppress(Exception):
+                self._engine.proxy._push(self._set_mac_pitch, ())
+
+    def _set_mac_pitch(self) -> None:
+        """
+        Set Apple's pitch base to the pitch setting, reading the voice's
+        own pitch base first if the voice just changed.
+        """
+
+        try:
+            key = _pitch_base_key()
+            if self._mac_base is None:
+                value = self._mac_synth.objectForProperty_error_(key, None)
+                if isinstance(value, tuple):
+                    value = value[0]
+                self._mac_base = float(value)
+            units = self.MAC_UNITS_UP if self.pitch > 0 else self.MAC_UNITS_DOWN
+            self._mac_synth.setObject_forProperty_error_(
+                self._mac_base + self.pitch * units, key, None
+            )
+        except Exception as error:  # noqa: BLE001 - speech must never crash a game
+            self._call_failed("pitch", error)
 
     def voices(self) -> list[Voice]:
         """
@@ -253,10 +311,59 @@ class Pyttsx3Speaker(Speaker):
         try:
             return getattr(self._engine, method)(*args)
         except Exception as error:  # noqa: BLE001 - speech must never crash a game
-            if not self._warned:
-                print(f"Speech error in {method}: {error}")
-                self._warned = True
+            self._call_failed(method, error)
             return None
+
+    def _call_failed(self, method: str, error: Exception) -> None:
+        """
+        Print a speech error, but only the first one.
+
+        Args:
+            method: What failed, like "say".
+            error: The error.
+        """
+
+        if not self._warned:
+            print(f"Speech error in {method}: {error}")
+            self._warned = True
+
+
+def _pitch_base_key() -> Any:
+    """
+    Get the name Apple's speech synthesizer gives its pitch base.
+
+    Returns:
+        AppKit's NSSpeechPitchBaseProperty.
+
+    Raises:
+        ImportError: If this isn't a Mac.
+    """
+
+    from AppKit import NSSpeechPitchBaseProperty
+
+    return NSSpeechPitchBaseProperty
+
+
+def _find_mac_synth(engine: Any) -> Any:
+    """
+    Find Apple's speech synthesizer inside a pyttsx3 engine, if it's
+    using the Mac driver and the pitch base can be read.
+
+    Args:
+        engine: The pyttsx3 engine.
+
+    Returns:
+        The NSSpeechSynthesizer, or None on Windows, with another
+        driver, or if pyttsx3's insides have changed.
+    """
+
+    try:
+        synth = engine.proxy._driver._tts
+        synth.objectForProperty_error_(_pitch_base_key(), None)
+        engine.proxy._push  # noqa: B018 - make sure the queue is there too
+    except Exception:  # noqa: BLE001 - no Mac synthesizer means no pitch
+        return None
+    return synth
 
 
 def _pump_macos_run_loop() -> None:
