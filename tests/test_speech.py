@@ -438,7 +438,9 @@ def test_socket_path_uses_runtime_folder(monkeypatch):
 
 def test_default_speaker_uses_dispatcher_on_linux(monkeypatch):
     monkeypatch.setattr(speech.sys, "platform", "linux")
-    monkeypatch.setattr(speech_dispatcher, "SpeechDispatcherSpeaker", lambda: "dispatcher")
+    monkeypatch.setattr(
+        speech_dispatcher, "SpeechDispatcherSpeaker", lambda: "dispatcher"
+    )
     assert speech.default_speaker() == "dispatcher"
 
 
