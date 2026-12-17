@@ -302,7 +302,10 @@ class PrismSpeaker(Speaker):
     def system_language(self) -> str:
         """The language the engine's own voice speaks, like "en-US"."""
         voices = self.voices()
-        if 0 <= self._default_voice < len(voices) and voices[self._default_voice].language:
+        if (
+            0 <= self._default_voice < len(voices)
+            and voices[self._default_voice].language
+        ):
             return voices[self._default_voice].language
         return computer_language()
 
@@ -343,7 +346,6 @@ class PrismSpeaker(Speaker):
                 print(f"Prism speech error: {error}")
                 self._warned = True
             return None
-
 
 
 def running_screen_reader() -> PrismSpeaker | None:

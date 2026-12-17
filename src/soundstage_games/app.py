@@ -91,6 +91,7 @@ def find_screen_reader() -> Speaker | None:
 
     return running_screen_reader()
 
+
 # Setting this environment variable to 1 turns the caption view on for
 # any game, without changing its code, like for a sighted helper.
 CAPTIONS_VARIABLE = "SOUNDSTAGE_CAPTIONS"
