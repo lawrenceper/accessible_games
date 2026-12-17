@@ -34,7 +34,7 @@ Indoors, effects, footsteps and ambience events echo by themselves. Games regist
 
 Every number the framework or a game speaks goes through Number, so it's spoken in words, like f"{Number(3)} of {Number(7)}".
 
-Speech errors must never crash a game. The broad exception catches in speech.py are on purpose and marked with noqa comments.
+Speech errors must never crash a game. The broad exception catches in speech.py, pyttsx3_speaker.py and speech_dispatcher.py are on purpose and marked with noqa comments.
 
 Keep code simple and readable over clever.
 
@@ -95,11 +95,17 @@ keys.py: KeyEvent, translate (pygame keys to framework names, with any other key
 
 screens.py: Screen, the base for everything on the stack, with where_am_i() for F2, and joined().
 
-speech.py: Speaker, with the keyed and prioritized queue (LOW, NORMAL, HIGH, URGENT, and CALLOUT plus 1 to 5 for mono assist callouts), skip() and listeners. Also Pyttsx3Speaker (macOS and Windows), SpeechDispatcherSpeaker (Linux, speaking SSIP over a socket), RecordingSpeaker (tests) and default_speaker().
+speech.py: Speaker, with the keyed and prioritized queue (LOW, NORMAL, HIGH, URGENT, and CALLOUT plus 1 to 5 for mono assist callouts), skip(), listeners, set_rate, set_volume, set_voice and voices(). Also RecordingSpeaker (tests) and default_speaker(), which picks a backend.
+
+pyttsx3_speaker.py: Pyttsx3Speaker (macOS and Windows). It sends rate, volume and voice just before each sentence, because pyttsx3's stop() drops queued changes.
+
+speech_dispatcher.py: SpeechDispatcherSpeaker (Linux, speaking SSIP over a socket), which lists voices on a second connection and reconnects to put a setting back to its default.
+
+voices.py: Voice and VoiceCatalog, which sort and name voices and languages for the Speech settings (the computer's own language first, then other English, then the rest).
 
 accessible_object.py: AccessibleObject and the object tree, plus MenuItem, Submenu, Menu and FocusHints.
 
-controls.py: Control, Group, Button, Checkbox, ComboBox, Slider and TextBox (which also does password fields).
+controls.py: Control, Group, Button, Checkbox, ComboBox (with set_options), Slider (with an optional unit) and TextBox (which also does password fields).
 
 dialog.py: Dialog, with built-in OK and Cancel buttons that stay last.
 
@@ -139,7 +145,7 @@ captions.py: Captions, the optional on-screen caption view.
 
 settings.py: Setting, ListSetting, SliderSetting, BoolSetting, Settings (one JSON file plus a backup that restores broken settings, looked up by name) and slider_stops. Games pass their settings to App(settings=[...]) and read them with app.settings["Name"].
 
-soundstage_settings.py: Soundstage's own shared settings (volumes including footsteps, mono assist and its warning time, Reverb and Reverb volume, wrap sound, hints, captions), in app.soundstage_settings. App._apply_setting makes each change heard.
+soundstage_settings.py: Soundstage's own shared settings (Speech rate, Speech volume and Voice, volumes including footsteps, mono assist and its warning time, Reverb and Reverb volume, wrap sound, hints, captions), in app.soundstage_settings. App._apply_setting makes each change heard.
 
 settings_dialog.py: SettingsDialog, the one settings dialog, with the game's settings first and Soundstage's after. Changes are live, OK saves and Cancel undoes. App.open_settings and primary plus comma open it.
 
@@ -163,7 +169,7 @@ ui bus sounds are never captioned, and screens that override announce must accep
 
 ## Not built yet
 
-HelpReader, Console, speech settings (rate, voice and volume), F1 and F3, the Recorder, and output device and microphone selection. See the roadmap in the design doc.
+HelpReader, Console, F1 and F3, the Recorder, and output device and microphone selection. See the roadmap in the design doc.
 
 ## Continuous testing
 

@@ -47,7 +47,7 @@ def check_pyttsx3() -> None:
 
 def check_speech_dispatcher() -> None:
     """Try connecting to speech-dispatcher and print whether it worked."""
-    from soundstage_games.speech import SpeechDispatcherSpeaker
+    from soundstage_games.speech_dispatcher import SpeechDispatcherSpeaker
 
     speaker = SpeechDispatcherSpeaker()
     connected = speaker._sock is not None

@@ -2,13 +2,10 @@
 
 import os
 
-from soundstage_games import speech
-from soundstage_games.speech import (
-    HISTORY_LIMIT,
-    Pyttsx3Speaker,
-    RecordingSpeaker,
-    SpeechDispatcherSpeaker,
-)
+from soundstage_games import pyttsx3_speaker, speech, speech_dispatcher
+from soundstage_games.pyttsx3_speaker import Pyttsx3Speaker
+from soundstage_games.speech import HISTORY_LIMIT, RecordingSpeaker
+from soundstage_games.speech_dispatcher import SpeechDispatcherSpeaker
 
 
 class FakeClock:
@@ -428,7 +425,7 @@ def test_dispatcher_shutdown_cancels_and_hangs_up():
 
 def test_socket_path_follows_speechd_address(monkeypatch):
     monkeypatch.setenv("SPEECHD_ADDRESS", "unix_socket:/tmp/custom.sock")
-    assert speech.speechd_socket_path() == "/tmp/custom.sock"
+    assert speech_dispatcher.speechd_socket_path() == "/tmp/custom.sock"
 
 
 def test_socket_path_uses_runtime_folder(monkeypatch):
@@ -436,16 +433,16 @@ def test_socket_path_uses_runtime_folder(monkeypatch):
     monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1000")
     # os.path.join, so the expected path uses this computer's slashes.
     expected = os.path.join("/run/user/1000", "speech-dispatcher", "speechd.sock")
-    assert speech.speechd_socket_path() == expected
+    assert speech_dispatcher.speechd_socket_path() == expected
 
 
 def test_default_speaker_uses_dispatcher_on_linux(monkeypatch):
     monkeypatch.setattr(speech.sys, "platform", "linux")
-    monkeypatch.setattr(speech, "SpeechDispatcherSpeaker", lambda: "dispatcher")
+    monkeypatch.setattr(speech_dispatcher, "SpeechDispatcherSpeaker", lambda: "dispatcher")
     assert speech.default_speaker() == "dispatcher"
 
 
 def test_default_speaker_uses_pyttsx3_elsewhere(monkeypatch):
     monkeypatch.setattr(speech.sys, "platform", "darwin")
-    monkeypatch.setattr(speech, "Pyttsx3Speaker", lambda: "pyttsx3")
+    monkeypatch.setattr(pyttsx3_speaker, "Pyttsx3Speaker", lambda: "pyttsx3")
     assert speech.default_speaker() == "pyttsx3"

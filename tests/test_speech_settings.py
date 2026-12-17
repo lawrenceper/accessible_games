@@ -8,6 +8,7 @@ import pytest
 from test_speech import FakeClock, FakeDispatcher
 
 from soundstage_games import App, ComboBox, Menu, Slider
+from soundstage_games.pyttsx3_speaker import Pyttsx3Speaker
 from soundstage_games.settings_dialog import TEST_VOICE, VOICE_LANGUAGE, VOICE_SAMPLE
 from soundstage_games.soundstage_settings import (
     SPEECH_RATE,
@@ -15,12 +16,8 @@ from soundstage_games.soundstage_settings import (
     VOICE,
     VoiceSetting,
 )
-from soundstage_games.speech import (
-    Pyttsx3Speaker,
-    RecordingSpeaker,
-    SpeechDispatcherSpeaker,
-    _parse_voices,
-)
+from soundstage_games.speech import RecordingSpeaker
+from soundstage_games.speech_dispatcher import SpeechDispatcherSpeaker, _parse_voices
 from soundstage_games.voices import (
     SYSTEM_VOICE,
     Voice,
