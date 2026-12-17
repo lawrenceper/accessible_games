@@ -16,16 +16,32 @@ Changes are heard right away: every move of a control changes its
 setting, which calls the setting's on_change. OK saves both settings
 files and says "Settings saved". Cancel or Escape puts every setting back
 the way it was when the dialog opened.
+
+The Voice setting is shown as two combo boxes, Voice language and Voice,
+followed by a Test voice button. Moving through Voice language switches
+to a voice in that language right away (see VoiceCatalog.pick_for) and
+fills the Voice combo box with that language's voices, so each language
+is spoken in its own voice.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from .controls import Checkbox, ComboBox, Control, Group, Slider
+from .controls import Button, Checkbox, ComboBox, Control, Group, Slider
 from .dialog import Dialog
 from .screens import joined
 from .settings import BoolSetting, ListSetting, Setting, Settings, SliderSetting
+from .soundstage_settings import VoiceSetting
+from .voices import VoiceCatalog
+
+# What the Test voice button says.
+VOICE_SAMPLE = (
+    "This is how your games will sound. "
+    "The quick brown fox jumps over the lazy dog."
+)
+VOICE_LANGUAGE = "Voice language"
+TEST_VOICE = "Test voice"
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -62,6 +78,7 @@ def control_for(setting: Setting) -> Control:
             setting.step,
             value=setting.value,
             show_value=setting.show_value,
+            unit=setting.unit,
             on_change=lambda slider: setting.set_value(slider.value),
         )
     elif isinstance(setting, ListSetting):
@@ -88,6 +105,7 @@ class SettingsDialog(Dialog):
         game_title: str,
         game_settings: Settings,
         soundstage_settings: Settings,
+        voices: VoiceCatalog | None = None,
     ) -> None:
         """
         Make the settings dialog, with a control for every setting.
@@ -97,6 +115,8 @@ class SettingsDialog(Dialog):
                 its settings that don't have a group of their own.
             game_settings: The game's own settings, shown first.
             soundstage_settings: Soundstage's settings, shown after.
+            voices: The computer's voices, for the Voice setting, or
+                None to offer only the computer's own voice.
         """
 
         super().__init__(
@@ -107,6 +127,7 @@ class SettingsDialog(Dialog):
         )
         self.game_settings = game_settings
         self.soundstage_settings = soundstage_settings
+        self.voices = voices or VoiceCatalog([])
         # What every setting was when the dialog opened, for Cancel.
         self._before = [
             (settings, settings.to_dict())
@@ -131,7 +152,93 @@ class SettingsDialog(Dialog):
             if name not in groups:
                 groups[name] = Group(name)
                 self.add(groups[name])
-            groups[name].add(control_for(setting))
+            if isinstance(setting, VoiceSetting):
+                for control in self._voice_controls(setting):
+                    groups[name].add(control)
+            else:
+                groups[name].add(control_for(setting))
+
+    def _voice_controls(self, setting: VoiceSetting) -> list[Control]:
+        """
+        Make the Voice language and Voice combo boxes and the Test voice
+        button, which together change the Voice setting.
+
+        Args:
+            setting: The Voice setting.
+
+        Returns:
+            The two combo boxes and the button, in Tab order.
+        """
+
+        catalog = self.voices
+        language = catalog.language_of(setting.value)
+        voice_ids = catalog.choices(language)
+
+        def voice_index(voice_id: str) -> int:
+            """
+            Find a voice in the Voice combo box.
+
+            Args:
+                voice_id: The voice's id.
+
+            Returns:
+                Where it is, or 0 (the first voice) if it isn't there.
+            """
+
+            return voice_ids.index(voice_id) if voice_id in voice_ids else 0
+
+        def language_changed(box: ComboBox) -> None:
+            """
+            Switch to a voice in the new language and list its voices.
+
+            Args:
+                box: The Voice language combo box.
+            """
+
+            nonlocal voice_ids
+            code = catalog.languages[box.selected]
+            voice_ids = catalog.choices(code)
+            setting.set_value(catalog.pick_for(code))
+            voice_box.set_options(
+                [catalog.voice_label(voice_id) for voice_id in voice_ids],
+                voice_index(setting.value),
+            )
+
+        def voice_changed(box: ComboBox) -> None:
+            """
+            Switch to the voice picked.
+
+            Args:
+                box: The Voice combo box.
+            """
+
+            setting.set_value(voice_ids[box.selected])
+
+        language_box = ComboBox(
+            VOICE_LANGUAGE,
+            [catalog.language_label(code) for code in catalog.languages],
+            selected=catalog.languages.index(language),
+            on_change=language_changed,
+        )
+        language_box.hint = joined(
+            "Which language's voices to choose from. Each one switches to a "
+            "voice that speaks it.",
+            language_box.hint,
+        )
+        voice_box = ComboBox(
+            setting.name,
+            [catalog.voice_label(voice_id) for voice_id in voice_ids],
+            selected=voice_index(setting.value),
+            on_change=voice_changed,
+        )
+        voice_box.hint = joined(setting.hint, voice_box.hint)
+        test = Button(
+            TEST_VOICE,
+            on_press=lambda values: self.speak(VOICE_SAMPLE),
+            closes=False,
+            hint="Reads a sample sentence with this voice, rate and volume.",
+        )
+        return [language_box, voice_box, test]
 
     def save(self, values: dict[str, Any]) -> str:
         """

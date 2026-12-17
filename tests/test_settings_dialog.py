@@ -149,7 +149,14 @@ def test_each_setting_gets_the_right_control(app):
 def test_groups_come_game_first_then_soundstage(app):
     dialog = open_dialog(app)
     groups = [group.name for group in dialog.children if group.role == "group"]
-    assert groups == ["Cave Run", "Controls", "Audio", "Menus and dialogs", "Captions"]
+    assert groups == [
+        "Cave Run",
+        "Controls",
+        "Speech",
+        "Audio",
+        "Menus and dialogs",
+        "Captions",
+    ]
 
 
 def test_ok_and_cancel_stay_last(app):
@@ -176,7 +183,7 @@ def test_a_game_with_no_settings_has_only_soundstage_groups(folder):
     game = make_app(folder)
     game.push(Menu("Main"))
     dialog = open_dialog(game)
-    assert dialog.children[0].name == "Audio"
+    assert dialog.children[0].name == "Speech"
     game.shutdown()
 
 

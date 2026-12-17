@@ -12,6 +12,13 @@ volume slider to hear it change right away. Then press Escape to hear
 it go back, or OK to keep it. Uncheck Background music to hear the game
 stop the music by itself, using the setting's on_change.
 
+The Speech group changes the game's own voice. Move Speech rate or
+Speech volume to hear each new value spoken at that rate or volume.
+Move through Voice language to hear each language named in one of its
+voices, pick a voice in the Voice combo box, and press Test voice to hear
+a sample sentence. Going back to your computer's own language goes back
+to System default.
+
 Start game opens a cave. Every so often an enemy chirps, faster or
 slower with Enemy speed. Press D to hear your difficulty, and Escape to
 pause. Open Settings from the pause menu and move the Effects volume

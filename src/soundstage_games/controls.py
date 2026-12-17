@@ -408,6 +408,29 @@ class ComboBox(Control):
         """The chosen option in words."""
         return str(self.value)
 
+    def set_options(self, options: Sequence[Any], selected: int = 0) -> None:
+        """
+        Swap in a new list of choices quietly, like the Voice combo box
+        does when the Voice language changes. on_change isn't called.
+
+        Args:
+            options: The new choices, in order.
+            selected: Which one is chosen, counting from 0.
+
+        Raises:
+            ValueError: If there are no options, or selected isn't one
+                of them.
+        """
+
+        if not options:
+            raise ValueError(f"{self.name} needs at least one option")
+        if not 0 <= selected < len(options):
+            raise ValueError(
+                f"{self.name}: selected must be from 0 to {len(options) - 1}"
+            )
+        self.options = list(options)
+        self.selected = selected
+
     def handle_key(self, event: KeyEvent) -> bool:
         """
         Change the choice, as the class docstring lists.
@@ -510,6 +533,7 @@ class Slider(Control):
         big_step: int = BIG_STEP,
         on_change: Callable[[Slider], None] | None = None,
         hint: str = "Use the arrow keys to adjust.",
+        unit: str = "",
         **traits: Any,
     ) -> None:
         """
@@ -527,6 +551,9 @@ class Slider(Control):
             big_step: How many stops Page Up and Page Down move.
             on_change: Called with the slider whenever its value changes.
             hint: How to use it, spoken after a pause.
+            unit: What the value counts, like "percent", to speak the
+                real value with it instead of a percentage of the range.
+                Empty text speaks the percentage of the range.
             **traits: Any other AccessibleObject setting.
 
         Raises:
@@ -541,6 +568,7 @@ class Slider(Control):
         self.maximum = maximum
         self.stops = slider_stops(minimum, maximum, step)
         self.show_value = show_value
+        self.unit = unit
         self.big_step = big_step
         self.index = 0
         if value is not None:
@@ -561,9 +589,13 @@ class Slider(Control):
         """
         The value as a whole percentage, like "seventy percent", with the
         real value after it when show_value is on, like "fifty percent,
-        one point two five".
+        one point two five". A slider with a unit says its real value
+        with the unit instead, like "ten percent" for a slider from 10
+        to 100.
         """
 
+        if self.unit:
+            return f"{Number(self.value)} {self.unit}"
         spoken = f"{Number(self.percent, places=0)} percent"
         if self.show_value:
             spoken += f", {Number(self.value)}"

@@ -33,6 +33,11 @@ waiting one), a priority (LOW, NORMAL, HIGH or URGENT: higher goes
 first, and cuts off lower speech that's talking), replace (cut off
 speech with the same key) and a max age (drop it if it waited too
 long). The line hands the backend one message at a time.
+
+Every Speaker can also change its rate, volume and voice (set_rate,
+set_volume and set_voice), which the Speech settings use, and list the
+voices it has (voices). Rate and volume are percentages: fifty percent
+rate and a hundred percent volume are the computer's own.
 """
 
 import contextlib
@@ -46,6 +51,8 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+
+from .voices import SYSTEM_VOICE, Voice, computer_language
 
 # How many spoken lines to remember. Plenty for the caption view and
 # tests, without growing forever during a long game.
@@ -65,6 +72,10 @@ URGENT = 3
 # before game speech, and a priority 5 callout cuts off a priority 2
 # one, but never the other way round.
 CALLOUT = 10
+
+# The computer's own rate and volume, as the Speech settings say them.
+DEFAULT_RATE = 50
+DEFAULT_VOLUME = 100
 
 # What a message can say: text (or anything that turns into text, like a
 # Number), or a function that returns it at the moment of speaking.
@@ -135,6 +146,10 @@ class Speaker:
         self.current: Message | None = None
         self._clock: Callable[[], float] = time.monotonic
         self._order = itertools.count()
+        # The Speech settings, as percentages and a voice id.
+        self.rate = DEFAULT_RATE
+        self.volume = DEFAULT_VOLUME
+        self.voice = SYSTEM_VOICE
 
     def speak(
         self,
@@ -244,6 +259,58 @@ class Speaker:
         """The most recent line spoken, or None."""
         return self.history[-1] if self.history else None
 
+    # ---------- rate, volume and voice ----------
+
+    def set_rate(self, percent: int) -> None:
+        """
+        Change how fast speech talks, from the next sentence on.
+
+        Args:
+            percent: From 0 to 100. Fifty is the computer's own rate.
+        """
+
+        self.rate = percent
+        self._apply_voice_settings()
+
+    def set_volume(self, percent: int) -> None:
+        """
+        Change how loud speech is, from the next sentence on.
+
+        Args:
+            percent: From 0 to 100. A hundred is the computer's own.
+        """
+
+        self.volume = percent
+        self._apply_voice_settings()
+
+    def set_voice(self, voice_id: str) -> None:
+        """
+        Change which voice talks, from the next sentence on.
+
+        Args:
+            voice_id: One of voices()'s ids, or SYSTEM_VOICE for the
+                computer's own. A voice the computer doesn't have plays
+                as the computer's own.
+        """
+
+        self.voice = voice_id
+        self._apply_voice_settings()
+
+    def voices(self) -> list[Voice]:
+        """
+        List the voices this Speaker can use. Backends fill this in.
+
+        Returns:
+            Every voice, in any order. The base Speaker has none.
+        """
+
+        return []
+
+    @property
+    def system_language(self) -> str:
+        """The language the computer's own voice speaks, like "en-US"."""
+        return computer_language()
+
     # ---------- the line ----------
 
     def _should_cut_off(self, key: str | None, priority: int, replace: bool) -> bool:
@@ -341,6 +408,9 @@ class Speaker:
     def _stop(self) -> None:
         """Stop talking right now. Backends fill this in."""
 
+    def _apply_voice_settings(self) -> None:
+        """Put rate, volume and voice to work. Backends fill this in."""
+
     def pump(self) -> None:
         """Let the backend do its work. update() calls it once a frame."""
 
@@ -367,14 +437,52 @@ class RecordingSpeaker(Speaker):
     Set hold_speech to True to pretend every line takes a while: each
     one leaves speaking True until the test calls finish(), so tests can
     check what waits in line and what cuts in.
+
+    Tests can hand it voices to pretend the computer has. It remembers
+    the rate, volume and voice it was given, and voice_history lists
+    each voice it switched to.
     """
 
-    def __init__(self) -> None:
-        """Start with an empty history, no silences counted, and quiet."""
+    def __init__(
+        self, voices: list[Voice] | None = None, system_language: str = "en-US"
+    ) -> None:
+        """
+        Start with an empty history, no silences counted, and quiet.
+
+        Args:
+            voices: The voices to pretend the computer has, or None for
+                none.
+            system_language: The language to pretend the computer's own
+                voice speaks.
+        """
+
         super().__init__()
         self.silence_count = 0
         self.speaking = False
         self.hold_speech = False
+        self.voice_history: list[str] = []
+        self._voices = list(voices or [])
+        self._system_language = system_language
+
+    def voices(self) -> list[Voice]:
+        """
+        List the pretend voices.
+
+        Returns:
+            The voices it was made with.
+        """
+
+        return list(self._voices)
+
+    @property
+    def system_language(self) -> str:
+        """The language it pretends the computer's own voice speaks."""
+        return self._system_language
+
+    def _apply_voice_settings(self) -> None:
+        """Note each new voice in voice_history."""
+        if not self.voice_history or self.voice_history[-1] != self.voice:
+            self.voice_history.append(self.voice)
 
     def finish(self) -> None:
         """Pretend the current line just finished, and start the next."""
@@ -418,12 +526,23 @@ class Pyttsx3Speaker(Speaker):
 
     If pyttsx3 can't start at all, it prints what it would have said,
     so the game keeps running instead of crashing.
+
+    Rate, volume and voice: pyttsx3's stop() throws away every command
+    waiting in its queue, property changes included, and every
+    interrupt calls stop(). So changes are only noted when they're made,
+    and handed to pyttsx3 just before the next sentence. Rate doubles
+    every 25 percent above fifty and halves every 25 percent below, so
+    a hundred percent is four times the computer's rate. Each voice has
+    its own top speed, so the fastest stops may sound the same.
     """
 
     # The estimate is stretched by this much and padded by this many
     # seconds, so it only kicks in when isBusy really is stuck.
     ESTIMATE_STRETCH = 1.5
     ESTIMATE_PADDING = 1.0
+
+    # How many rate percent double the speed.
+    RATE_DOUBLING = 25
 
     def __init__(
         self,
@@ -448,6 +567,15 @@ class Pyttsx3Speaker(Speaker):
         self._seen_busy = False
         self._deadline = 0.0
         self._warned = False
+        # True when rate, volume or voice changed since the last sentence.
+        self._settings_changed = False
+        self._voice_list: list[Voice] | None = None
+        self._spoken_voice = SYSTEM_VOICE
+        # The computer's own voice, rate and volume, read from pyttsx3
+        # once it starts.
+        self._system_voice_id: str | None = None
+        self._system_rate = 200.0
+        self._system_volume = 1.0
 
         self._engine = engine
         if self._engine is None:
@@ -458,6 +586,12 @@ class Pyttsx3Speaker(Speaker):
             except Exception as error:  # noqa: BLE001 - any failure means no speech
                 print(f"Speech unavailable ({error}). Printing instead.")
                 return
+
+        self._system_voice_id = self._call("getProperty", "voice")
+        self._system_rate = self._call("getProperty", "rate") or self._system_rate
+        volume = self._call("getProperty", "volume")
+        if volume is not None:
+            self._system_volume = volume
 
         try:
             self._engine.startLoop(False)
@@ -512,11 +646,65 @@ class Pyttsx3Speaker(Speaker):
             print(f"[speech] {text}")
             return
 
+        if self._settings_changed:
+            self._send_voice_settings()
+
         # Queued speech starts after whatever is already planned.
         start = max(self._clock(), self._deadline) if self._speaking else self._clock()
         self._deadline = start + self._estimate_seconds(text)
         self._speaking = True
         self._call("say", text)
+
+    def _apply_voice_settings(self) -> None:
+        """Note that rate, volume or voice changed, for the next sentence."""
+        self._settings_changed = True
+
+    def _send_voice_settings(self) -> None:
+        """Hand pyttsx3 the voice (if it changed), then rate and volume."""
+        self._settings_changed = False
+        if self.voice != self._spoken_voice:
+            known = self.voice == SYSTEM_VOICE or any(
+                voice.id == self.voice for voice in self.voices()
+            )
+            voice_id = self.voice if known else SYSTEM_VOICE
+            if voice_id == SYSTEM_VOICE:
+                voice_id = self._system_voice_id
+            if voice_id is not None:
+                self._call("setProperty", "voice", voice_id)
+            self._spoken_voice = self.voice
+        speed = 2 ** ((self.rate - DEFAULT_RATE) / self.RATE_DOUBLING)
+        self._call("setProperty", "rate", self._system_rate * speed)
+        loudness = self.volume / DEFAULT_VOLUME
+        self._call("setProperty", "volume", self._system_volume * loudness)
+
+    def voices(self) -> list[Voice]:
+        """
+        List pyttsx3's voices, asking it only the first time.
+
+        Returns:
+            Every voice, with the language it speaks.
+        """
+
+        if self._voice_list is None:
+            found = self._call("getProperty", "voices") if self._engine else None
+            self._voice_list = []
+            for voice in found or []:
+                languages = getattr(voice, "languages", None) or [""]
+                language = languages[0]
+                if isinstance(language, bytes):
+                    language = language.decode("utf-8", "replace")
+                self._voice_list.append(
+                    Voice(str(voice.id), str(voice.name or voice.id), str(language))
+                )
+        return self._voice_list
+
+    @property
+    def system_language(self) -> str:
+        """The language the computer's own voice speaks, like "en-US"."""
+        for voice in self.voices():
+            if voice.id == self._system_voice_id and voice.language:
+                return voice.language
+        return computer_language()
 
     def _stop(self) -> None:
         """Tell pyttsx3 to stop talking."""
@@ -596,6 +784,16 @@ class SpeechDispatcherSpeaker(Speaker):
     the game first connects, it also sends CANCEL all once, so whatever
     Orca was saying as the game launched stops and the game can speak
     right away. Reconnecting later doesn't cut Orca off again.
+
+    Rate, volume and voice: a fresh connection uses speech-dispatcher's
+    own voice, rate and volume, so settings at those defaults send
+    nothing. Others are sent with SET self, which changes only the
+    game's own speech. Putting one back to the default hangs up and
+    connects again, since SSIP can't say "go back to the default". Rate
+    and volume map straight onto SSIP's -100 to 100. Voices come from
+    every output module (like RHVoice and eSpeak NG), each id written
+    "module/voice name". Listing them uses a second, short connection,
+    so the game's own settings aren't disturbed.
     """
 
     CLIENT_NAME = "soundstage"
@@ -637,6 +835,10 @@ class SpeechDispatcherSpeaker(Speaker):
         self._last_attempt: float | None = None
         self._warned = False
         self._first_connection = True
+        # The SET commands this connection has been sent, by setting.
+        self._applied: dict[str, tuple[str, ...]] = {}
+        self._voice_list: list[Voice] | None = None
+        self._system_language = ""
         self._open()
 
     @property
@@ -735,8 +937,108 @@ class SpeechDispatcherSpeaker(Speaker):
             if self._first_connection:
                 self._command("CANCEL all")
                 self._first_connection = False
+            self._applied = {}
+            self._send_voice_settings()
         except OSError as error:
             self._fail(error)
+
+    def _reopen(self) -> None:
+        """Stop our speech, hang up and connect again, back at the defaults."""
+        with contextlib.suppress(OSError):
+            self._command("CANCEL self")
+            self._command("QUIT")
+        self._close()
+        self._open()
+
+    # ---------- rate, volume and voice ----------
+
+    def _apply_voice_settings(self) -> None:
+        """Send the settings that changed, connecting again if one went
+        back to speech-dispatcher's default."""
+        if self._sock is None:
+            return
+        if any(name not in self._wanted_settings() for name in self._applied):
+            self._reopen()
+            return
+        try:
+            self._send_voice_settings()
+        except OSError as error:
+            self._fail(error)
+
+    def _wanted_settings(self) -> dict[str, tuple[str, ...]]:
+        """
+        The SET commands for every setting that isn't at its default.
+
+        Returns:
+            Each setting's commands, by the setting's name.
+        """
+
+        wanted: dict[str, tuple[str, ...]] = {}
+        if self.rate != DEFAULT_RATE:
+            wanted["rate"] = (f"SET self RATE {(self.rate - DEFAULT_RATE) * 2}",)
+        if self.volume != DEFAULT_VOLUME:
+            wanted["volume"] = (f"SET self VOLUME {self.volume * 2 - 100}",)
+        module, _, name = self.voice.partition("/")
+        if self.voice != SYSTEM_VOICE and name:
+            wanted["voice"] = (
+                f"SET self OUTPUT_MODULE {module}",
+                f"SET self SYNTHESIS_VOICE {name}",
+            )
+        return wanted
+
+    def _send_voice_settings(self) -> None:
+        """
+        Send the SET commands this connection hasn't had yet. A command
+        speech-dispatcher turns down, like an unknown voice, is ignored.
+        """
+
+        for name, lines in self._wanted_settings().items():
+            if self._applied.get(name) == lines:
+                continue
+            for line in lines:
+                self._command(line, expect="")
+            self._applied[name] = lines
+
+    def voices(self) -> list[Voice]:
+        """
+        List every output module's voices, asking only the first time.
+
+        Returns:
+            Every voice, with ids like "espeak-ng/English (America)".
+            Empty if speech-dispatcher can't be reached.
+        """
+
+        if self._voice_list is not None:
+            return self._voice_list
+        main = self._sock, self._buffer
+        voices: list[Voice] = []
+        try:
+            self._sock = self._connect(self._socket_path)
+            self._sock.settimeout(self.REPLY_TIMEOUT)
+            self._buffer = b""
+            self._system_language = _reply_value(self._command("GET LANGUAGE"))
+            modules = [line[4:] for line in self._command("LIST OUTPUT_MODULES")[:-1]]
+            for module in modules:
+                self._command(f"SET self OUTPUT_MODULE {module}", expect="")
+                reply = self._command("LIST SYNTHESIS_VOICES", expect="")
+                voices += _parse_voices(module, reply[:-1])
+            self._command("QUIT", expect="")
+            # Only a complete list is kept, so a failure tries again.
+            self._voice_list = voices
+        except OSError as error:
+            print(f"Couldn't list speech-dispatcher's voices ({error}).")
+        finally:
+            if self._sock is not None and self._sock is not main[0]:
+                with contextlib.suppress(OSError):
+                    self._sock.close()
+            self._sock, self._buffer = main
+        return voices
+
+    @property
+    def system_language(self) -> str:
+        """speech-dispatcher's own language, like "en-US"."""
+        self.voices()
+        return self._system_language or computer_language()
 
     def _maybe_reconnect(self) -> None:
         """Try connecting again, if it's been long enough since the last try."""
@@ -822,7 +1124,7 @@ class SpeechDispatcherSpeaker(Speaker):
         while True:
             block = self._take_block()
             if block is None:
-                data = self._sock.recv(4096)
+                data = self._sock.recv(65536)
                 if not data:
                     raise ConnectionError("speech-dispatcher hung up")
                 self._buffer += data
@@ -844,14 +1146,16 @@ class SpeechDispatcherSpeaker(Speaker):
             The reply's lines, or None if no complete reply has arrived.
         """
 
+        # Walks the buffer by position instead of splitting off copies,
+        # since a voice list can be thousands of lines long.
         lines = []
-        rest = self._buffer
-        while b"\r\n" in rest:
-            raw, rest = rest.split(b"\r\n", 1)
-            line = raw.decode("utf-8", "replace")
+        start = 0
+        while (end := self._buffer.find(b"\r\n", start)) != -1:
+            line = self._buffer[start:end].decode("utf-8", "replace")
             lines.append(line)
+            start = end + 2
             if line[3:4] == " ":
-                self._buffer = rest
+                self._buffer = self._buffer[start:]
                 return lines
         return None
 
@@ -867,6 +1171,52 @@ class SpeechDispatcherSpeaker(Speaker):
         code = block[-1][:3]
         if code in ("702", "703"):
             self._active.discard(block[0][4:])
+
+
+def _reply_value(reply: list[str]) -> str:
+    """
+    Read the value out of an SSIP GET reply, like "en-US" from
+    ["251-en-US", "251 OK GET RETURNED"].
+
+    Args:
+        reply: The reply's lines.
+
+    Returns:
+        The value, or "" if the reply had none.
+    """
+
+    return reply[0][4:] if len(reply) > 1 else ""
+
+
+def _parse_voices(module: str, lines: list[str]) -> list[Voice]:
+    """
+    Turn one output module's LIST SYNTHESIS_VOICES lines into voices.
+    Each line looks like "249-English (America)+Annie\\ten-us\\tAnnie":
+    the voice's name, its language and its variant ("none" if it has
+    none).
+
+    Args:
+        module: The output module, like "espeak-ng".
+        lines: The reply's lines, without the last "249 OK" line.
+
+    Returns:
+        The voices, with ids like "espeak-ng/English (America)+Annie".
+    """
+
+    voices = []
+    for line in lines:
+        parts = line[4:].split("\t")
+        name = parts[0]
+        if not name:
+            continue
+        language = parts[1] if len(parts) > 1 else ""
+        variant = parts[2] if len(parts) > 2 else "none"
+        spoken = variant if variant not in ("", "none") else name
+        # eSpeak names its voices after their language, like "English
+        # (Caribbean)", which names languages Soundstage doesn't know.
+        language_name = name.split("+")[0] if module.startswith("espeak") else ""
+        voices.append(Voice(f"{module}/{name}", spoken, language, language_name))
+    return voices
 
 
 def speechd_socket_path() -> str:

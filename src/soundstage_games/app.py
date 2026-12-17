@@ -56,6 +56,9 @@ from .soundstage_settings import (
     REVERB,
     REVERB_VOLUME,
     SOUND_CAPTIONS,
+    SPEECH_RATE,
+    SPEECH_VOLUME,
+    VOICE,
     VOLUME_BUSES,
     WRAP_SOUND,
     soundstage_settings,
@@ -63,6 +66,7 @@ from .soundstage_settings import (
 from .speech import RecordingSpeaker, default_speaker
 from .synth import Synth
 from .ui_sounds import VOLUME_SAMPLE_BUSES, register_ui_sounds
+from .voices import VoiceCatalog
 
 if TYPE_CHECKING:
     from .screens import Screen
@@ -384,6 +388,7 @@ class App:
         self._speaker = speaker
         if speaker is not None:
             speaker.listeners.append(self.captions.add_speech)
+        self._voice_catalog: VoiceCatalog | None = None
         self.mixer = Mixer(sample_rate, channels)
         self.synth = Synth(sample_rate)
         cache = None
@@ -466,8 +471,8 @@ class App:
     def _apply_setting(self, setting: Setting, at_once: bool = False) -> None:
         """
         Make one of Soundstage's settings heard: turn a bus up or down,
-        change mono assist or which sounds echo indoors, or show or hide
-        captions. While the
+        change mono assist or which sounds echo indoors, show or hide
+        captions, or change the speech rate, volume or voice. While the
         settings dialog is open, a volume change also plays a sample on
         that bus (a bell, or a footstep for footsteps) to show how loud
         it is now, whether it was opened from a menu or over a paused
@@ -510,6 +515,32 @@ class App:
             self.mixer.set_reverb_volume(
                 setting.scaled, 0 if at_once else DEFAULT_GLIDE
             )
+        elif name in (SPEECH_RATE, SPEECH_VOLUME, VOICE) and self._speaker is not None:
+            # Speech that hasn't started yet gets these when it does.
+            self._apply_speech_settings(self._speaker)
+
+    def _apply_speech_settings(self, speaker: Speaker) -> None:
+        """
+        Hand a Speaker the Speech rate, Speech volume and Voice settings.
+
+        Args:
+            speaker: The game's Speaker.
+        """
+
+        speaker.set_rate(self.soundstage_settings[SPEECH_RATE])
+        speaker.set_volume(self.soundstage_settings[SPEECH_VOLUME])
+        speaker.set_voice(self.soundstage_settings[VOICE])
+
+    @property
+    def voice_catalog(self) -> VoiceCatalog:
+        """The computer's voices, sorted into languages, found the first
+        time they're needed, since listing them can take a moment."""
+        if self._voice_catalog is None:
+            speaker = self.speaker
+            self._voice_catalog = VoiceCatalog(
+                speaker.voices(), speaker.system_language
+            )
+        return self._voice_catalog
 
     @property
     def game_paused(self) -> bool:
@@ -556,7 +587,14 @@ class App:
         if isinstance(self.top, SettingsDialog):
             self.sounds.play("ui.nothing")
             return
-        self.push(SettingsDialog(self.title, self.settings, self.soundstage_settings))
+        self.push(
+            SettingsDialog(
+                self.title,
+                self.settings,
+                self.soundstage_settings,
+                self.voice_catalog,
+            )
+        )
 
     # ---------- the screen stack ----------
 
@@ -699,6 +737,7 @@ class App:
         if self._speaker is None:
             self._speaker = default_speaker()
             self._speaker.listeners.append(self.captions.add_speech)
+            self._apply_speech_settings(self._speaker)
         return self._speaker
 
     # ---------- keys ----------
