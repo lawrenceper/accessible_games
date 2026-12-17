@@ -166,8 +166,7 @@ def soundstage_settings(path: str | Path | None = None) -> Settings:
             5,
             default=DEFAULT_RATE,
             hint=(
-                "How fast the game talks. Fifty percent is your computer's "
-                "usual speed."
+                "How fast the game talks. Fifty percent is your computer's usual speed."
             ),
             group=speech,
         ),

@@ -37,8 +37,7 @@ from .voices import VoiceCatalog
 
 # What the Test voice button says.
 VOICE_SAMPLE = (
-    "This is how your games will sound. "
-    "The quick brown fox jumps over the lazy dog."
+    "This is how your games will sound. The quick brown fox jumps over the lazy dog."
 )
 VOICE_LANGUAGE = "Voice language"
 TEST_VOICE = "Test voice"

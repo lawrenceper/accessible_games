@@ -349,7 +349,9 @@ def test_dispatcher_lists_voices_on_its_own_connection():
 
 
 def test_dispatcher_voices_are_named_by_their_variant():
-    voices = _parse_voices("espeak-ng", ["249-English (Caribbean)+Annie\ten-029\tAnnie"])
+    voices = _parse_voices(
+        "espeak-ng", ["249-English (Caribbean)+Annie\ten-029\tAnnie"]
+    )
     assert voices[0].name == "Annie"
     assert voices[0].language_name == "English (Caribbean)"
     assert VoiceCatalog(voices).language_label("en-029") == "English, Caribbean"
