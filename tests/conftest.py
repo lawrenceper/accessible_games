@@ -48,12 +48,14 @@ def fibonacci(n):
     returns:
         str() of all the Fibonacci numbers up to n
     """
+    if n < 0:
+        raise ValueError("n must be greater than or equal to 0")
 
     fib_list = [0, 1]
     while len(fib_list) < n:
         fib_list.append(fib_list[-1] + fib_list[-2])
 
-    return " ".join(fib_list)
+    return " ".join(str(x) for x in fib_list[:n])
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
