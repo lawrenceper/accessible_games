@@ -40,6 +40,21 @@ class DefinitionCounter(ast.NodeVisitor):
     visit_AsyncFunctionDef = _visit_function
 
 
+def fibonacci(n):
+    """a playful Fibonacci Easter egg added to the test, because I love Fibonacci, and to make testing seem more fun.
+    
+    Args:
+        n (int): the last fibonacci number of which to generate
+    returns:
+        str() of all the Fibonacci numbers up to n
+
+    fib_list = [0, 1]
+    while len(fib_list) < n:
+        fib_list.append(fib_list[-1] + fib_list[-2])
+
+    return " ".join(fib_list)
+
+
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
     project_root = Path(__file__).parent.parent
 
@@ -77,3 +92,4 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     terminalreporter.write_line(f"Methods: {counter.methods}")
     if unparsable:
         terminalreporter.write_line(f"Files with syntax errors (skipped): {unparsable}")
+    terminalreporter.write_line(fibonacci(30)
