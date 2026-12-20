@@ -50,9 +50,11 @@ import numpy as np
 from soundstage_games import (
     App,
     BoolSetting,
+    ContentNote,
     GameArea,
     Handle,
     KeyEvent,
+    License,
     ListSetting,
     MainMenu,
     MenuItem,
@@ -84,7 +86,8 @@ app = App(
     "Settings demo",
     artist="Soundstage Games",
     copyright="2026 Soundstage Games contributors",
-    license="MIT",
+    license=License.MIT,
+    content_notes=ContentNote.NONE,
     settings=[
         ListSetting(
             "Difficulty",

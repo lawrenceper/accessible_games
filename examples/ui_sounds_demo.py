@@ -19,7 +19,7 @@ Run it:
     uv run python examples/ui_sounds_demo.py
 """
 
-from soundstage_games import App, KeyEvent, Number, Screen
+from soundstage_games import App, ContentNote, KeyEvent, License, Number, Screen
 from soundstage_games.sounds import SoundEntry
 
 HELP = (
@@ -104,4 +104,10 @@ class UISoundsScreen(Screen):
 
 
 if __name__ == "__main__":
-    App("UI Sounds Demo", artist="Soundstage Games").run(UISoundsScreen())
+    App(
+        "UI Sounds Demo",
+        artist="Soundstage Games",
+        copyright="2026 Soundstage Games contributors",
+        license=License.MIT,
+        content_notes=ContentNote.NONE,
+    ).run(UISoundsScreen())

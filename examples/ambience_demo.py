@@ -37,8 +37,10 @@ Run it:
 from soundstage_games import (
     AMBIENCES,
     App,
+    ContentNote,
     GameArea,
     KeyEvent,
+    License,
     MainMenu,
     MenuItem,
     register_ambiences,
@@ -48,7 +50,8 @@ app = App(
     "Ambience demo",
     artist="Soundstage Games",
     copyright="2026 Soundstage Games contributors",
-    license="MIT",
+    license=License.MIT,
+    content_notes=ContentNote.SUDDEN_LOUD_SOUNDS,
 )
 # Make every zone's sounds at startup, so switching never pauses.
 register_ambiences(app.sounds)

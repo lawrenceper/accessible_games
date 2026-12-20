@@ -7,7 +7,7 @@ import warnings
 import pygame
 import pytest
 
-from soundstage_games import App, Screen
+from soundstage_games import App, ContentNote, Screen
 from soundstage_games.app import macos_run_loop, wait_in_run_loop
 
 
@@ -32,7 +32,12 @@ class CountingScreen(Screen):
 
 @pytest.fixture
 def app():
-    game = App("Test Game", artist="Tester", headless=True)
+    game = App(
+        "Test Game",
+        artist="Tester",
+        headless=True,
+        content_notes=ContentNote.NONE,
+    )
     yield game
     game.shutdown()
 
@@ -185,7 +190,7 @@ class QuitsAtOnce(Screen):
 
 @pytest.mark.filterwarnings("ignore:.*MainMenu")
 def test_run_plays_the_ready_chime_before_speaking():
-    game = App("Chime Test", headless=True)
+    game = App("Chime Test", headless=True, content_notes=ContentNote.NONE)
     game.run(QuitsAtOnce("Hello"))
     assert game.mixer.history == ["ui.app.ready"]
     assert game.speaker.history == ["Hello"]

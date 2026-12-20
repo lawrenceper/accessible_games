@@ -106,6 +106,7 @@ def test_main_menu_settings_item_opens_the_dialog(folder):
     game = make_app(folder)
     menu = MainMenu()
     game.push(menu)
+    game.press("down")
     assert menu.focused.name == "Settings"
     game.press("enter")
     assert isinstance(game.top, SettingsDialog)

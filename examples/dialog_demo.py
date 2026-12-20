@@ -46,8 +46,10 @@ from soundstage_games import (
     Button,
     Checkbox,
     ComboBox,
+    ContentNote,
     Dialog,
     Group,
+    License,
     MainMenu,
     MenuItem,
     Number,
@@ -59,7 +61,8 @@ app = App(
     "Dialog demo",
     artist="Soundstage Games",
     copyright="2026 Soundstage Games contributors",
-    license="MIT",
+    license=License.MIT,
+    content_notes=ContentNote.NONE,
 )
 
 # The settings the dialog changes, kept between visits.

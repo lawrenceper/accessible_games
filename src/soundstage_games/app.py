@@ -42,6 +42,15 @@ from .captions import Captions
 from .footsteps import register_footsteps
 from .keys import KeyEvent, KeyRepeat, translate
 from .main_menu import MainMenu
+from .metadata import (
+    ContentNote,
+    CustomLicense,
+    License,
+    MissingContentNotesError,
+    check_content_notes,
+    check_license,
+    describe_notes,
+)
 from .mixer import CHANNELS, DEFAULT_GLIDE, DEFAULT_SAMPLE_RATE, MONO_MODES, Mixer
 from .mono_sounds import register_mono_sounds
 from .screens import joined
@@ -291,6 +300,13 @@ class Timers:
         self._timers.clear()
 
 
+# The last sentence of every game's About item.
+ABOUT_SOUNDSTAGE = (
+    "Made with Soundstage Games, an open-source MIT-licensed game "
+    "framework for audio games for the blind."
+)
+
+
 class App:
     """
     The Engine: owns pygame, the window, the main loop, speech, sound,
@@ -302,7 +318,10 @@ class App:
         title: str,
         artist: str = "",
         copyright: str = "",
-        license: str = "",
+        license: License | CustomLicense | None = None,
+        content_notes: ContentNote | list[ContentNote] | None = None,
+        content_detail: str = "",
+        allow_recording: bool = True,
         speaker: Speaker | None = None,
         headless: bool = False,
         fps: int = 60,
@@ -317,7 +336,12 @@ class App:
     ) -> None:
         """
         title, artist, copyright and license describe the game, which
-        has its own license separate from the framework's.
+        has its own license separate from the framework's (see
+        metadata.py). content_notes tell parents what's in the game, and
+        every game must declare them, with ContentNote.NONE if there's
+        nothing to declare. Leaving them out raises
+        MissingContentNotesError when the game runs. Headless tests that
+        never call run don't need them.
 
         speaker can be any Speaker. If left out, it's default_speaker(),
         or a RecordingSpeaker in headless mode.
@@ -364,7 +388,13 @@ class App:
             title: The game's name, also the window title.
             artist: Who made the game.
             copyright: The game's copyright line.
-            license: The game's license.
+            license: The game's License, like License.MIT, a
+                CustomLicense, or None.
+            content_notes: One ContentNote, a list of them,
+                ContentNote.NONE, or None if not declared.
+            content_detail: One optional sentence of detail about the
+                content notes.
+            allow_recording: False if the game doesn't allow recording.
             speaker: The Speaker to use, or None for the default.
             headless: True to run with no window, sound card or voice,
                 for tests.
@@ -384,12 +414,21 @@ class App:
             settings: The game's own settings, or None for none.
             settings_folder: Where settings files live, or None for the
                 default.
+
+        Raises:
+            TypeError: If license or a content note is the wrong type.
+            ValueError: If content_notes is empty or mixes in NONE.
         """
 
         self.title = title
         self.artist = artist
         self.copyright = copyright
-        self.license = license
+        self.license = check_license(license)
+        # None means the game left them out, and an empty tuple means
+        # it said ContentNote.NONE.
+        self.content_notes = check_content_notes(content_notes)
+        self.content_detail = content_detail
+        self.allow_recording = allow_recording
         self.headless = headless
         # Used by copy_text and paste_text in headless mode, or if the
         # real clipboard fails.
@@ -1005,8 +1044,14 @@ class App:
 
         Args:
             first_screen: The screen to start on, or None.
+
+        Raises:
+            MissingContentNotesError: If the game didn't declare its
+                content notes.
         """
 
+        if self.content_notes is None:
+            raise MissingContentNotesError(self.title)
         if first_screen is not None and not isinstance(first_screen, MainMenu):
             warnings.warn(
                 f"{self.title} starts on a {type(first_screen).__name__}, not a "
@@ -1024,6 +1069,32 @@ class App:
                 self.step(seconds)
         finally:
             self.shutdown()
+
+    def about_text(self) -> str:
+        """
+        Describe the game in words, for the main menu's About item.
+
+        Returns:
+            Something like "Night Runner. By Example Studio. Copyright
+            2026 Example Studio. Game license: MIT License. Content
+            notes: being chased." followed by ABOUT_SOUNDSTAGE.
+        """
+
+        parts = [f"{self.title}."]
+        if self.artist.strip():
+            parts.append(f"By {self.artist.strip()}.")
+        if self.copyright.strip():
+            parts.append(f"Copyright {self.copyright.strip()}.")
+        if self.license is not None:
+            # "Game license" makes clear it's the game's, not the player's.
+            parts.append(f"Game license: {self.license}.")
+        notes = describe_notes(self.content_notes, self.content_detail)
+        if notes:
+            parts.append(notes)
+        if not self.allow_recording:
+            parts.append("This game doesn't allow recording.")
+        parts.append(ABOUT_SOUNDSTAGE)
+        return " ".join(parts)
 
     def _wait_for_next_frame(self) -> float:
         """

@@ -23,7 +23,17 @@ Run it:
 
 import numpy as np
 
-from soundstage_games import App, Handle, KeyEvent, Number, Screen, SoundRegistry, Synth
+from soundstage_games import (
+    App,
+    ContentNote,
+    Handle,
+    KeyEvent,
+    License,
+    Number,
+    Screen,
+    SoundRegistry,
+    Synth,
+)
 
 HELP = (
     "1 to 4 play menu blips. 5 is a bell, 6 a falling whistle, "
@@ -213,6 +223,12 @@ class SoundScreen(Screen):
 
 
 if __name__ == "__main__":
-    app = App("Sound Demo", artist="Soundstage Games")
+    app = App(
+        "Sound Demo",
+        artist="Soundstage Games",
+        copyright="2026 Soundstage Games contributors",
+        license=License.MIT,
+        content_notes=ContentNote.NONE,
+    )
     register_sounds(app.sounds)
     app.run(SoundScreen())

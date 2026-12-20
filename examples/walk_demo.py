@@ -34,8 +34,10 @@ import numpy as np
 
 from soundstage_games import (
     App,
+    ContentNote,
     GameArea,
     KeyEvent,
+    License,
     MainMenu,
     MenuItem,
     Number,
@@ -46,7 +48,8 @@ app = App(
     "Walk demo",
     artist="Soundstage Games",
     copyright="2026 Soundstage Games contributors",
-    license="MIT",
+    license=License.MIT,
+    content_notes=ContentNote.NONE,
 )
 
 FIELD_EDGE = 10

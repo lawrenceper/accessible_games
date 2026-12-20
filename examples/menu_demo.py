@@ -22,13 +22,14 @@ Run it:
     uv run python examples/menu_demo.py
 """
 
-from soundstage_games import App, MainMenu, Menu, MenuItem, Screen
+from soundstage_games import App, ContentNote, License, MainMenu, Menu, MenuItem, Screen
 
 app = App(
     "Menu demo",
     artist="Soundstage Games",
     copyright="2026 Soundstage Games contributors",
-    license="MIT",
+    license=License.MIT,
+    content_notes=ContentNote.NONE,
 )
 
 

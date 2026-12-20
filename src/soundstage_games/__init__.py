@@ -41,6 +41,12 @@ from .footsteps import Footsteps, register_footsteps
 from .game_area import GameArea
 from .keys import KeyEvent
 from .main_menu import MainMenu
+from .metadata import (
+    ContentNote,
+    CustomLicense,
+    License,
+    MissingContentNotesError,
+)
 from .mixer import Handle, Mixer
 from .mono_assist import MonoAssist, NamedSource
 from .number import Number
@@ -76,7 +82,9 @@ __all__ = [
     "Button",
     "Checkbox",
     "ComboBox",
+    "ContentNote",
     "Control",
+    "CustomLicense",
     "Dialog",
     "FootstepMix",
     "Footsteps",
@@ -84,11 +92,13 @@ __all__ = [
     "Group",
     "Handle",
     "KeyEvent",
+    "License",
     "ListSetting",
     "Listener",
     "MainMenu",
     "Menu",
     "MenuItem",
+    "MissingContentNotesError",
     "Mixer",
     "MonoAssist",
     "NamedSource",

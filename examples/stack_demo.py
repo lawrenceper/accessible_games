@@ -20,7 +20,7 @@ Run it:
     uv run python examples/stack_demo.py
 """
 
-from soundstage_games import App, KeyEvent, Screen, joined
+from soundstage_games import App, ContentNote, KeyEvent, License, Screen, joined
 
 ROOMS = [
     ("Kitchen", "Something is bubbling on the stove."),
@@ -138,7 +138,8 @@ def main() -> None:
         "Soundstage Demo",
         artist="Soundstage Games",
         copyright="2026 Soundstage Games contributors",
-        license="MIT",
+        license=License.MIT,
+    content_notes=ContentNote.NONE,
     )
     app.run(MainScreen())
 

@@ -18,14 +18,15 @@ Run it:
     uv run python examples/footsteps_demo.py
 """
 
-from soundstage_games import App, GameArea, KeyEvent, Number
+from soundstage_games import App, ContentNote, GameArea, KeyEvent, License, Number
 from soundstage_games.footstep_sounds import SURFACES
 
 app = App(
     "Footsteps demo",
     artist="Soundstage Games",
     copyright="2026 Soundstage Games contributors",
-    license="MIT",
+    license=License.MIT,
+    content_notes=ContentNote.NONE,
 )
 
 surfaces = list(SURFACES)

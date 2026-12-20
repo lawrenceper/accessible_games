@@ -41,8 +41,10 @@ import numpy as np
 
 from soundstage_games import (
     App,
+    ContentNote,
     GameArea,
     KeyEvent,
+    License,
     MainMenu,
     MenuItem,
     NamedSource,
@@ -55,7 +57,8 @@ app = App(
     "Mono assist demo",
     artist="Soundstage Games",
     copyright="2026 Soundstage Games contributors",
-    license="MIT",
+    license=License.MIT,
+    content_notes=ContentNote.NONE,
     mono_assist="even",
 )
 
