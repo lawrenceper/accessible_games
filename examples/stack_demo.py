@@ -139,7 +139,7 @@ def main() -> None:
         artist="Soundstage Games",
         copyright="2026 Soundstage Games contributors",
         license=License.MIT,
-    content_notes=ContentNote.NONE,
+        content_notes=ContentNote.NONE,
     )
     app.run(MainScreen())
 

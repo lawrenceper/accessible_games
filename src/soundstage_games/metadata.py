@@ -131,9 +131,7 @@ class ContentNote(Enum):
     NONE = "none"
     SCARY_SOUNDS = "scary sounds, like screams"
     SUDDEN_LOUD_SOUNDS = "sudden loud sounds, like gunshots and explosions"
-    FLASHING_LIGHTS = (
-        "flashing lights, like strobe lights, that could cause seizures"
-    )
+    FLASHING_LIGHTS = "flashing lights, like strobe lights, that could cause seizures"
     BEING_CHASED = "being chased"
     CARTOON_VIOLENCE = "cartoon violence"
     REALISTIC_VIOLENCE = "realistic violence"
