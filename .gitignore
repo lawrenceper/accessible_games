@@ -187,3 +187,6 @@ CLAUDE.local.md
 
 # decisions (who decided what, why, when, how, etc). Never commit.
 decisions.local.md
+
+# macOS Finder folder settings
+.DS_Store

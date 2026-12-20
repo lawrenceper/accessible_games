@@ -1,12 +1,22 @@
 # Soundstage Games: Accessible Games Framework Design
 
-Status: brainstorm draft, version 0.6.1, December 7, 2026. Sections marked "Open question" are things we still need to decide together.
+Status: brainstorm draft, version 0.6.3, December 19, 2026. Sections marked "Open question" are things we still need to decide together.
 
 About this copy: the main copy of this design lives with the Soundstage Games project. This copy sits in Audible Adventure's design folder so anyone reading the Audible Adventure proposal can see the architecture it's built on. If the two ever disagree, the Soundstage Games copy wins.
 
 ## AI-Assisted brainstorming session with Claude
 
 Written December 5, 2026. Version 0.6 edited December 7, 2026, with Claude. Version 0.6.1 answers the 0.6 open questions, from a voice session the same day.
+
+## What changed in version 0.6.3
+
+The reverb is now in this design. It was added to the code after the Mixer section was written. See Reverb, under Mixer.
+
+## What changed in version 0.6.2
+
+The recorder now has its own design file, [recorder.md](recorder.md). The old Recorder section, which described porting recorder.py and left questions open, is replaced by a short summary here.
+
+Choosing output devices, playing on several devices at once and microphone pass-through are no longer planned for the first version. Soundstage follows the system's default output instead. The reason, and the ideas kept for later, are in the Audio devices section. The old phase ten is gone from the roadmap.
 
 ## What changed in version 0.6.1
 
@@ -82,7 +92,7 @@ The Engine keeps a stack of screens. A screen is one of: Menu, Dialog, HelpReade
 
 A game's entire startup might look like creating an App, pushing a main menu, and calling run. That's the whole thing.
 
-Game info (decided in 0.6.1): when a game creates its App, it passes in its title, artist, copyright and license, since every game built on Soundstage Games has its own copyright and license, separate from the framework's MIT license. The framework uses these in three places: an About item it can add to the main menu, the Recorder's spoken watermark, and the name of the game's sound cache file.
+Game info (decided in 0.6.1): when a game creates its App, it passes in its title, artist, copyright and license, since every game built on Soundstage Games has its own copyright and license, separate from the framework's MIT license. The framework uses these in three places: an About item it can add to the main menu, the Recorder's spoken watermark and file tags, and the name of the game's sound cache file. The license is one of Soundstage's own License values, and a game can also say here that it doesn't allow recording. Both are described in [recorder.md](recorder.md).
 
 Visual text display (decided): the window stays blank by default. An optional setting turns on a caption view that shows the last few spoken lines in large, high-contrast text, plus the name of the focused object. It's for sighted friends or family following along, low-vision players, deaf and hard-of-hearing players, and anyone helping debug. It's built into the Engine, so games get it for free and never draw anything themselves. The same spoken-line history also feeds the headless test speaker.
 
@@ -254,6 +264,8 @@ Glides (decided December 10, 2026): volume, pan and bus volume changes slide int
 
 Buses (groups) give separate volume controls for music, sound effects, footsteps, UI sounds and ambience, so players can turn down music without losing important cues. Footsteps got their own bus on December 14, 2026, so a player can turn their own feet down and hear obstacles and other game sounds more clearly, which also helps players who are hard of hearing.
 
+The reverb was added later. It isn't a bus, but it has its own volume slider (see Reverb, below).
+
 Stereo panning matters a lot for audio games, since it tells you where things are. A simple helper could take a position from hard left to hard right, plus a distance, and set pan and volume for you.
 
 Positional audio (decided): the mixer goes beyond left and right. A sound placed in the game world gets stereo pan for left and right, volume for distance, and extra cues for front and back. For example, sounds behind the player can be slightly muffled with a low-pass filter, and front sounds stay bright. Games just give a sound source and listener position, and the mixer does the math, so game code never handles panning numbers directly.
@@ -265,6 +277,22 @@ The Accessible Running Game already has a working version of this, built with Cl
 Mono assist (from the running game): a framework-wide setting for players with one ear, hearing loss, or no good headphones. It folds audio to mono and adds short spoken or tonal left and right callouts for important positional sounds, so no game ever depends on stereo alone to be playable.
 
 The full design for mono assist, including the mono mixdown, spoken direction callouts, the front sonar, the into-view chimes, priorities and timing, lives in [mono_assist.md](mono_assist.md).
+
+### Reverb
+
+Soundstage has its own convolution reverb instead of one brought in from a library. It's ported from [convoluted reverb](https://github.com/Allegretto-Tech/convoluted_reverb), an earlier project by the same author, published by Allegretto Tech under the MIT license, like the rest of the framework. The reverb is an original design that came out of experimenting by ear, with AI help on splitting the sound into bands and on damping.
+
+Convolution reverb works from an impulse response, which is the sound a room makes when it answers one very short click. Every sound sent through the reverb comes out as if it had been played in that room.
+
+How the impulse response is made: from noise, with a tail that fades over the room's rt60, the highs fading faster than the lows (damping, worked out across eight bands), a few early reflections off nearby walls, a separate tail for each ear, and an optional pre-delay before the room answers. Each indoor and special ambience has a Room that sets these, and every sound in a room shares one impulse response.
+
+Which sounds echo: the Reverb setting decides. All, the default, echoes effects, footsteps and ambience. Ambience echoes only the ambience, and Off turns echoes off. Interface sounds and music never echo. Games register long loops and cues that must stay crisp with reverb=False.
+
+When echoes are made: when the player enters a room, an echo-only copy of each echoing sound is rendered on a background thread, cached in the cache folder, and handed to the Mixer a few a frame. Until a sound's echo is ready, it plays dry.
+
+How echoes play: the reverb isn't a bus of its own. Each echo plays on its own channel next to its dry sound, leaning a little toward it, and every echo follows one Reverb volume slider, separate from the bus sliders. Because echoes are kept apart from the dry sounds, the recorder can save them as their own track (see [recorder.md](recorder.md)).
+
+### Sound captions
 
 Captions (new in 0.6): every sound the mixer knows can have an optional caption, a short phrase describing it. When the sound plays and sound captions are on, the caption view shows it. Looping sounds show their caption once when they start, not on every loop. Footsteps work the same way: the Footsteps class shows its caption only when walking or running starts, not on every step (see the Sound Kit).
 
@@ -334,47 +362,37 @@ How it's built (December 10, 2026): the files live in a cache folder inside .sou
 
 ## Recorder
 
-Good for streaming to YouTube or playing in a podcast, the built-in recorder records timed events, pan information and audio metadata, as well as the game's spoken phrases, so the user's gameplay can be recorded. See the accessible survival game for an existing example. No keystrokes are ever recorded, only exact time events and the data necessary to reconstruct an audio clip with NUMPY.
+The built-in recorder lets players save what they heard in a game as an audio file, with no screen recording software. It's good for YouTube videos and podcasts. Soundstage owns the mixer and the speech, so every game gets recording for free.
 
-A working recorder already exists in the accessible survival game (recorder.py), and it gets ported into the framework rather than rewritten. How it works: while recording, every sound and every spoken sentence is logged as a tiny time-stamped event (like sheet music instead of a tape recording). When recording stops, each distinct sentence is voiced with pyttsx3's save_to_file, a spoken watermark with the game's title and artist goes first, followed by three seconds of silence, and everything is mixed into one stereo 32-bit float WAV. Speech placement copies the live voice: sentences queue, and an interrupt or Control cuts the current one and drops the queue. It already handles macOS writing AIFF instead of WAV, by reading both formats by hand.
+It doesn't capture live audio. It logs each sound and each spoken sentence as a small time-stamped event, like sheet music, and builds the audio file from that log afterward. No keystrokes are ever recorded.
 
-Changes needed when porting it into the framework:
+The first version records game audio only, with no microphone. The full design is in [recorder.md](recorder.md): the keys, what gets recorded, the event log, file formats, separate tracks, the watermark, captions, crash recovery and the plan for adding a microphone later. If this summary and recorder.md ever disagree, recorder.md wins.
 
-The mixer hooks into the recorder directly. Since the framework owns the mixer and the Speaker, every game gets recording for free, with no game code needed.
+## Audio devices
 
-Sounds get explicit names from the mixer. The current version finds names by looking through the sound bank's attributes and matching arrays by their memory id. That works for one game, but the framework's sound registry already knows each sound's name, so the recorder uses that instead.
+Decided December 16, 2026: in the first version, all sound follows the system's default output device. There's no output device picker, and this replaces the December 14 plan to play on up to three devices at once.
 
-Sound events need more than a start. Right now a sound event stores when it started, its pan and its gain. The framework mixer has handles that can stop a sound early, loop it, and move it while it plays (a monster walking past). The recorder needs stop events, loop info, and pan and volume changes over time, or the recording won't match what the player heard. Sound variants need logging too, so the recording uses the same footstep the player heard.
+The reason is speech. Game sounds go through the mixer, but speech goes straight from the system's speech engine to the default output, so Soundstage can't send it anywhere else. With a picker, the game's sounds would move to the chosen headphones while the speech stayed behind on the speakers.
 
-The game passes in its title, artist, copyright and recordings folder. The current version reads pyproject.toml and uses a hardcoded Documents folder and default artist. pyproject.toml usually isn't included when a package is installed from PyPI, so the framework takes these from the game info the game passes to the App, plus a recordings folder setting.
+Streamers can still send a game to their streaming software and hear it at the same time, speech included, by setting that up in the system itself. On macOS, that's a Multi-Output Device in Audio MIDI Setup with BlackHole and the speakers or headphones in it, chosen as the system's default output. On Linux, PipeWire can do it, and on Windows, Voicemeeter can. The documentation should explain this.
 
-Render in chunks instead of all at once. The current version builds the whole track in memory first. A 15-minute game at 44.1 kHz in stereo 32-bit float is about 320 MB, and an hour is about 1.3 GB, which is a problem on the Raspberry Pi. Mixing and writing a few seconds at a time keeps memory small no matter how long the recording is.
+### Ideas kept for later
 
-Smooth the peak limiter. The current limiter turns each 1024-sample block down by its own amount, so the volume can jump at block edges, which can sound like crackle or pumping when speech and loud sounds overlap. A gain that glides smoothly between blocks fixes this.
+Don't build any of these until speech can go through Soundstage's own mixer. They're here so the decisions aren't lost.
 
-Decide what pausing does. With the new pause menu, the recorder should either skip the paused time or keep it. Skipping is probably nicer for YouTube.
+An output device picker would go in the Audio group of the settings dialog and play a test sound for each device. The choice is never saved, so every launch starts on the system default. A player who picks BlackHole by accident and hears nothing can just relaunch the game.
 
-Speech settings: if the player changes speech rate or voice mid-recording, the export uses whatever the setting is at the end. The recorder should log rate and voice changes as events too.
+If the chosen device is unplugged, Soundstage switches to the system default and says so. A GameArea pauses first, because a few seconds of silence can lose the game, but a game can turn that off. Menus and dialogs just switch and keep going. A setting decides what happens when the device comes back, and by default Soundstage keeps following the system default.
 
-Idea for later: since spoken lines and sound captions are both time-stamped events, the recorder could also write a subtitle file next to the WAV, so a YouTube upload gets accurate captions for free.
+If there's no output device at all, the game keeps running muted, shows that in the caption view, and keeps checking until a device appears.
 
-## Devices, microphone and recording output (phase ten, decided December 14, 2026)
+A latency setting of low, medium or high, with medium as the default, would let slower machines like the Raspberry Pi trade a little speed for fewer crackles.
 
-This part is mostly for streamers, YouTubers and podcasters demoing games for blind players. Every game built on the framework gets this accessible recorder and its device settings for free.
+Playing on more than one device could let each device have its own mix, like a stream that gets the game without the speech.
 
-Output devices: the player can pick which speakers or headphones the game plays through, and can pick more than one at once, up to three. For example, a streamer plays over their headphones and over a virtual audio cable like BlackHole on macOS at the same time, so their streaming or recording software gets the game's sound while they still hear it.
+Microphone pass-through would send the live microphone on to another output device, for players who record in another app like Audacity. It needs a feedback warning when it's turned on, and it has to stop by itself if it detects echo or very loud sound.
 
-Microphone: the player can pick an input device for recording. "No microphone" is always one of the choices whenever recording, so nobody has to use a microphone. Microphone capture goes through the sounddevice library under the hood.
-
-Device choices are never remembered (decided): every launch starts fresh, on purpose. If a player picks BlackHole by accident and hears nothing, they can just relaunch the game. On launch, the output is always the system default and the microphone is always "No microphone". These are the only settings in the dialog that aren't saved.
-
-Microphone pass-through: the game can send the live microphone on to another output device, for setups that record in another app like Audacity. Turning it on first gives a safety warning about using speakers, since a microphone near speakers can feed back. If echo or very loud sound is detected anyway, the game stops capturing the microphone, so feedback can't build up.
-
-Recording files: alongside the full mix with everything in it, the recorder saves one separate file each for game sounds, speech, and the live microphone, so they can be lined up and mixed again in an app like Audacity. Every file is the same length and lines up. The spoken watermark comes at the start, so in the separate files the game sounds and the microphone are delayed by the watermark's length, to line up with the mix.
-
-The watermark: as well as the game's title and artist, the spoken watermark says the game's license, like MIT, GPL version 3 or later, or a proprietary license. This comes from the license the game passes to the App.
-
-Output format: a setting picks the format every recording file is saved in. The choices are WAV 32-bit float, WAV 24-bit, WAV 16-bit, FLAC with maximum compression (compression level eight under the hood), FLAC with medium compression (level six), and FLAC with low compression (level four). Unlike the devices, this setting is saved. FLAC only stores whole-number samples (up to 24 bits), so FLAC files are saved as 24-bit, and the limiter has to keep the mix below full scale before converting.
+Choosing a microphone is separate, because it doesn't depend on speech. It belongs to the recorder, and it's in [recorder.md](recorder.md).
 
 ## Keys and input
 
@@ -386,7 +404,7 @@ Key repeat (decided December 11, 2026): holding a key does nothing extra for the
 
 ## Settings and saving
 
-A framework-level settings.json file, kept in a hidden .soundstage folder in the player's home folder, stores speech rate, volume, bus volumes, verbosity, caption view and sound caption settings, text-only mode, the sound theme, and the Console's history and output limits, shared across every game built on the framework so players set them once. The same .soundstage folder also holds the sound cache (see the Sound Kit). Games can also store their own settings.json and save data through a simple helper.
+A framework-level settings.json file, kept in a hidden .soundstage folder in the player's home folder, stores speech rate, volume, bus volumes, verbosity, caption view and sound caption settings, text-only mode, the sound theme, and the Console's history and output limits, shared across every game built on the framework so players set them once. The recorder's settings are saved here too (see [recorder.md](recorder.md)). The same .soundstage folder also holds the sound cache (see the Sound Kit). Games can also store their own settings.json and save data through a simple helper.
 
 Game settings (decided December 14, 2026): a game lists its settings when it makes its App, as ListSetting, SliderSetting and BoolSetting, and the framework does the rest. It loads them at startup, shows them in the settings dialog, and saves them to the game's own file in the .soundstage folder, under games and the game's title. A game reads a value with app.settings["Difficulty"]. A setting's name is both what the player hears and its key in the file. Each setting can have a hint, a group, and an on_change function that's called whenever its value changes, but not when the file is loaded at startup, since the game hasn't started yet.
 
@@ -424,9 +442,9 @@ Phase seven: the Console, which reuses the TextBox from phase five and the reade
 
 Phase eight: a sample card game built only from menus and dialogs, to prove the "no pygame" promise.
 
-Phase nine: port the Recorder from the accessible survival game, with the changes listed in the Recorder section.
+Phase nine: the Recorder, ported from the accessible survival game and extended. [recorder.md](recorder.md) has the full design and its own build order. The microphone isn't part of this phase.
 
-Phase ten: output device and microphone selection, playing on up to three devices at once, microphone pass-through with its feedback safety, separate recording files for sounds, speech and the microphone, the license in the watermark, and the output format setting. See Devices, microphone and recording output.
+Phase ten: removed December 19, 2026. It was output device selection and playing on several devices at once (see Audio devices). The number stays unused, so phase eleven keeps its name.
 
 Phase eleven: procedural ambiences, every one synthesized like the rest of the Sound Kit: river, snowy weather, forest, mountain, rainy weather, city (fake car sounds and no voices), rainy city, thunder with rain, windy weather, big room, medium room, small room, apartment, house, mansion and a DIY recording studio. Entering one announces its zone. Each ambience has its own footstep mix, using every built-in surface somewhere, like snow that's sometimes ice and a forest that's sometimes rocks, and games can use an ambience's footsteps or choose their own. The running game gets them too.
 
