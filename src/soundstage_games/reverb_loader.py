@@ -54,7 +54,6 @@ the reverb code, so a changed sound or room is made fresh, never stale.
 from __future__ import annotations
 
 import hashlib
-import inspect
 import queue
 import sys
 import threading
@@ -69,7 +68,7 @@ from scipy.io import wavfile
 
 from . import reverb as reverb_module
 from . import synth as synth_module
-from .cache import SoundCache, file_name
+from .cache import SoundCache, file_name, module_code
 from .mixer import ECHO_BOOST, resample, room_copy_name
 
 if TYPE_CHECKING:
@@ -136,7 +135,8 @@ class Job:
 def _code_fingerprint() -> bytes:
     """
     A fingerprint of the code that makes echoes, so changing it makes
-    every cached echo fresh.
+    every cached echo fresh. It works in built apps too (see
+    module_code in cache.py).
 
     Returns:
         The fingerprint.
@@ -144,12 +144,7 @@ def _code_fingerprint() -> bytes:
 
     digest = hashlib.sha256()
     for module in (reverb_module, synth_module, sys.modules[__name__]):
-        try:
-            digest.update(inspect.getsource(module).encode())
-        except (OSError, TypeError):
-            # Built apps ship without source code; the version is the
-            # next best thing.
-            digest.update(str(getattr(module, "__file__", "")).encode())
+        digest.update((module_code(module) or module.__name__).encode())
     return digest.digest()
 
 

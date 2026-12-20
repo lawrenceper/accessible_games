@@ -31,17 +31,23 @@ plus the Synth's code. Changing a helper in that same file counts as a
 change. A helper in a different file of the game doesn't, so after
 changing one of those, delete the cache folder to start fresh.
 
+Apps built with PyInstaller ship without source code, so there the
+fingerprint comes from Python's compiled code for the same files, and
+everything above still holds. The one exception is a recipe written in
+the script the app starts from: only the recipe's own code counts, not
+its helpers, so keep recipes in a module of their own.
+
 The cache must never stop a game. If a file is unreadable it's treated
 as empty, and if it can't be saved the game just renders next time too.
 """
 
 import hashlib
 import inspect
-import marshal
 import os
 import re
 from collections.abc import Callable
 from pathlib import Path
+from types import CodeType, ModuleType
 from typing import Any
 
 import numpy as np
@@ -83,6 +89,75 @@ def _source_of(thing: Any) -> str | None:
         return None
 
 
+def _constant_text(value: Any) -> str:
+    """
+    Write out a constant from compiled code as text that comes out the
+    same on every run.
+
+    Args:
+        value: The constant. It can be code, like a function inside a
+            function, or a group of other constants.
+
+    Returns:
+        The text.
+    """
+
+    if isinstance(value, CodeType):
+        return compiled_text(value)
+    if isinstance(value, tuple):
+        return "(" + ",".join(_constant_text(each) for each in value) + ")"
+    if isinstance(value, frozenset):
+        # Sets come out in a different order each run, so sort them.
+        return "{" + ",".join(sorted(_constant_text(each) for each in value)) + "}"
+    return repr(value)
+
+
+def compiled_text(code: CodeType) -> str:
+    """
+    Write out compiled code as text that changes only when the code
+    does. It leaves out the file's path and line numbers, since a
+    one-file app unpacks to a new folder every launch.
+
+    Args:
+        code: The compiled code.
+
+    Returns:
+        The text.
+    """
+
+    parts = [
+        code.co_name,
+        code.co_code.hex(),
+        repr(code.co_names),
+        repr(code.co_varnames),
+        repr(code.co_freevars),
+        _constant_text(code.co_consts),
+    ]
+    return "\n".join(parts)
+
+
+def module_code(module: ModuleType) -> str | None:
+    """
+    Text that changes whenever a module's code does: its source code,
+    or its compiled code in a built app that has no source.
+
+    Args:
+        module: The module.
+
+    Returns:
+        The text, or None if Python can't find either one.
+    """
+
+    source = _source_of(module)
+    if source is not None:
+        return source
+    try:
+        code = module.__spec__.loader.get_code(module.__name__)
+    except (AttributeError, ImportError, OSError):
+        return None
+    return compiled_text(code) if code is not None else None
+
+
 def recipe_fingerprint(recipe: Callable[..., Any]) -> str | None:
     """
     A short text that changes whenever the recipe's code might have
@@ -98,22 +173,21 @@ def recipe_fingerprint(recipe: Callable[..., Any]) -> str | None:
 
     name = getattr(recipe, "__qualname__", None)
     module = inspect.getmodule(recipe)
-    code = _source_of(module) if module is not None else None
+    code = module_code(module) if module is not None else None
     if code is None:
-        # Built apps, like ones from PyInstaller, ship without source
-        # code, so fall back to the recipe's compiled code.
+        # A recipe in a built app's starting script has no module code to
+        # read, so fall back to the recipe's own compiled code.
         try:
-            code = marshal.dumps(recipe.__code__).hex()
-        except (AttributeError, ValueError):
+            code = compiled_text(recipe.__code__)
+        except AttributeError:
             return None
     if name is None:
         return None
     # The Synth and the reverb it uses are shared by every recipe, so
     # changing either remakes every sound.
-    shared = [
-        _source_of(module) or getattr(module, "__file__", "")
-        for module in (synth_module, reverb_module)
-    ]
+    shared = [module_code(module) for module in (synth_module, reverb_module)]
+    if None in shared:
+        return None
     return "\n".join([name, code, *shared])
 
 

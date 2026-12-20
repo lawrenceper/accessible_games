@@ -16,8 +16,9 @@ answer from noise:
     a few early reflections, single taps between 10 and 80
     milliseconds, standing in for the first bounces off nearby walls,
 
-    a stereo spread, made by panning thin slices of the tail's pitch
-    range to different places, while the bass stays in the middle,
+    a stereo spread, made by giving each ear its own tail from its own
+    noise, since the two ears hear different echoes in a real room,
+    then sharing some of each tail between them to set the width,
 
     and an optional pre-delay, silence before the room answers, which
     makes big spaces feel big.
