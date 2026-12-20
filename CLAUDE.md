@@ -32,6 +32,8 @@ Games move the player between places with area.set_zone(name), using a built-in 
 
 Indoors, effects, footsteps and ambience events echo by themselves. Games register long loops and cues that must stay crisp with reverb=False.
 
+Every game passes its game info to App: title, artist, copyright, a License (or CustomLicense) and its content notes, with content_notes=ContentNote.NONE when there's nothing to declare. App.run raises MissingContentNotesError without them, so tests that call app.run pass content notes too.
+
 Every number the framework or a game speaks goes through Number, so it's spoken in words, like f"{Number(3)} of {Number(7)}".
 
 Speech errors must never crash a game. The broad exception catches in speech.py, pyttsx3_speaker.py and speech_dispatcher.py are on purpose and marked with noqa comments.
@@ -89,7 +91,7 @@ Never commit .DS_Store or any gitignored file.
 
 Everything below is in src/soundstage_games/.
 
-app.py: App, which owns pygame, the window, the 60 frames a second loop, speech, the mixer, sounds, captions, settings (settings, soundstage_settings, open_settings), timers (after, Timers), the clipboard (copy_text, paste_text) and the screen stack (push, pop, pop_through). It also has headless mode and press, hold and release for tests.
+app.py: App, which owns pygame, the window, the 60 frames a second loop, game info (license, content_notes, allow_recording and about_text), speech, the mixer, sounds, captions, settings (settings, soundstage_settings, open_settings), timers (after, Timers), the clipboard (copy_text, paste_text) and the screen stack (push, pop, pop_through). It also has headless mode and press, hold and release for tests.
 
 keys.py: KeyEvent, translate (pygame keys to framework names, with any other key that types a character named by that character, like "/") and KeyRepeat.
 
@@ -111,7 +113,9 @@ controls.py: Control, Group, Button, Checkbox, ComboBox (with set_options), Slid
 
 dialog.py: Dialog, with built-in OK and Cancel buttons that stay last.
 
-main_menu.py: MainMenu, the menu games start on, with built-in Learn game sounds, Settings and Quit kept last. App.run warns when a game starts on anything else.
+main_menu.py: MainMenu, the menu games start on, with built-in Learn game sounds, About, Settings and Quit kept last. App.run warns when a game starts on anything else.
+
+metadata.py: game info: License (an SPDX code and a spoken name for each), CustomLicense, ContentNote, MissingContentNotesError, check_license, check_content_notes and describe_notes.
 
 game_area.py: GameArea (with track, play_at, area.mono, set_zone, area.ambience and F2) and its PauseMenu.
 
@@ -129,7 +133,7 @@ mono_sounds.py: the built-in mono.sonar ping and mono.chime.1 to 5.
 
 sounds.py: SoundRegistry (app.sounds), which registers and plays sounds by name, including play_at. Built-in sounds are cached in one file per group, and one per ambience.
 
-cache.py: SoundCache, which saves rendered recipes as .npz files in ~/.soundstage/cache.
+cache.py: SoundCache, which saves rendered recipes as .npz files in ~/.soundstage/cache, and the code fingerprints that keep them fresh (module_code, compiled_text), which read compiled code in built apps that ship without source.
 
 positional.py: Listener, place() and PositionalSound.
 
@@ -165,7 +169,7 @@ pygame can't filter a sound while it plays, so positional sounds play a bright a
 
 Sounds are made in App.start. Playing a registered sound before then raises a RuntimeError.
 
-The cache fingerprint covers a recipe's own file, synth.py and reverb.py. If you change a helper in another file, delete the cache folder. Cached echoes are named after the dry sound itself, so they never go stale, but old ones are never cleaned up.
+The cache fingerprint covers a recipe's own file, synth.py and reverb.py. If you change a helper in another file, delete the cache folder. In a built app, a recipe in the starting script only counts its own code, so keep recipes in a module of their own. Cached echoes are named after the dry sound itself, so they never go stale, but old ones are never cleaned up.
 
 ui bus sounds are never captioned, and screens that override announce must accept prefix.
 
