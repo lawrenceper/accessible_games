@@ -51,3 +51,12 @@ Soundstage Games is released under the MIT License. See [LICENSE](LICENSE). Each
 ## Contributing
 
 Contributions are welcome! Have a read through the design document first, since it explains how the pieces fit together.
+
+## built with AI development.
+
+I understand that AI assisted development is debated among the developer community, and that's why I take it seriously.
+
+
+I my silver developer, and they don't have the resources to hire programmers to help me build this all myself. In addition, some of the mathematics are difficult to understand.
+
+I avoid copyright issues by not including pre-recorded sounds or sample samples. All sounds produced by sound stage, menu things, footsteps sounds, ambient textures, reverb, was drafted with client assistance and was approved by a human and tuned by ear. This means no complicated or big wave files, only pure procedural synthesis and math. 
