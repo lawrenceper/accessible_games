@@ -85,6 +85,11 @@ Claude Code helped implement dialog boxes. It was tested by the contributor usin
 AI disclosure:
 Claude Code helped fix a settings, bug, but it has not been tested by the contributor.
 
+AI disclosure:
+Claude Code wrote the code for this feature. The contributor designed and architected it by talking it through and answering Claude's questions. It was tested by the contributor using the walk demo.
+
+Use the last form when the contributor drove the design.
+
 Never commit .DS_Store or any gitignored file.
 
 ## File map

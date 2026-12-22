@@ -2,7 +2,7 @@
 
 A framework for building self-voicing, accessible audio games in Python, for blind and visually impaired players and anyone who games by ear.
 
-Status: early construction. The old accessible_games module, which used espeak-ng directly, has been retired. Soundstage Games is being rebuilt from the ground up following the plan in [soundstage-games-design.md](soundstage-games-design.md). Nothing here is ready for games to use yet.
+Status: early construction. The old accessible_games module, which used espeak-ng directly, has been retired. Soundstage Games is being rebuilt from the ground up following the plan in [soundstage-games-design.md](Design/soundstage-games-design.md). Nothing here is ready for games to use yet.
 
 ## Why this exists
 
@@ -52,11 +52,16 @@ Soundstage Games is released under the MIT License. See [LICENSE](LICENSE). Each
 
 Contributions are welcome! Have a read through the design document first, since it explains how the pieces fit together.
 
-## built with AI development.
+## Built with AI assistance
 
-I understand that AI assisted development is debated among the developer community, and that's why I take it seriously.
+I know AI-assisted development is debated in the developer community, and that's why I take it seriously. I want to be clear about who did what.
 
+I'm a solo developer, and I can't afford to hire other programmers, so I'm building this with help from Claude Code.
 
-I my silver developer, and they don't have the resources to hire programmers to help me build this all myself. In addition, some of the mathematics are difficult to understand.
+I made the design and architecture decisions. To write the design documents, I talked them through with Claude in voice mode, because speaking is easier for me than typing. Claude asked me questions, I answered out loud, and Claude wrote up my answers in its own words. So the wording in the design documents is mostly Claude's, but the decisions in them are mine.
 
-I avoid copyright issues by not including pre-recorded sounds or sample samples. All sounds produced by sound stage, menu things, footsteps sounds, ambient textures, reverb, was drafted with client assistance and was approved by a human and tuned by ear. This means no complicated or big wave files, only pure procedural synthesis and math. 
+A small part of the code is my own, and Claude wrote most of the rest from those designs. I know Python well enough to read and understand it, from functions to classes, and I review what goes in instead of accepting it blindly. Where I lean on Claude the most is the math. Sound synthesis and reverb take math I'm still learning, so Claude did much of that heavy lifting while I made the calls by ear.
+
+AI-assisted coding lets me move much faster than I could on my own, without giving up control of how the framework works.
+
+Soundstage Games avoids copyright issues by not including any prerecorded sounds or samples. Every sound it makes, including the menu sounds, footsteps, ambient textures and reverb, was drafted with Claude's help, then approved and tuned by ear by a human. That means no big audio files, just procedural synthesis and math. 
