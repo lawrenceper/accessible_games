@@ -102,7 +102,7 @@ keys.py: KeyEvent, translate (pygame keys to framework names, with any other key
 
 screens.py: Screen, the base for everything on the stack, with where_am_i() for F2, and joined().
 
-speech.py: Speaker, with the keyed and prioritized queue (LOW, NORMAL, HIGH, URGENT, and CALLOUT plus 1 to 5 for mono assist callouts), skip(), listeners, set_rate, set_volume, set_voice, set_pitch and voices(). Also RecordingSpeaker (tests), ScreenReaderSwitch (which App wraps around the default Speaker, sending live speech to the player's screen reader while Use screen reader is on, and lending either voice to the two test buttons) and default_speaker(), which picks a backend (SOUNDSTAGE_SPEECH=prism tries Prism's speech engine).
+speech.py: Speaker, with the keyed and prioritized queue (LOW, NORMAL, HIGH, URGENT, and CALLOUT plus 1 to 5 for mono assist callouts), skip(), own_voice (a message that borrows the system voice even while Use screen reader is on), listeners, set_rate, set_volume, set_voice, set_pitch and voices(). Also RecordingSpeaker (tests), ScreenReaderSwitch (which App wraps around the default Speaker, sending live speech to the player's screen reader while Use screen reader is on, and lending either voice to the two test buttons) and default_speaker(), which picks a backend (SOUNDSTAGE_SPEECH=prism tries Prism's speech engine).
 
 pyttsx3_speaker.py: Pyttsx3Speaker (macOS and Windows). It sends rate, volume and voice just before each sentence, because pyttsx3's stop() drops queued changes.
 
@@ -117,6 +117,10 @@ accessible_object.py: AccessibleObject and the object tree, plus MenuItem, Subme
 controls.py: Control, Group, Button, Checkbox, ComboBox (with set_options), Slider (with an optional unit) and TextBox (which also does password fields).
 
 dialog.py: Dialog, with built-in OK and Cancel buttons that stay last.
+
+reader.py: Block, Line, TextReader and HelpReader, the reading window for help, rules and stories. It reads one sentence at a time, moves by paragraph and heading, and reads everything with Space in the system voice. HelpReader.from_file opens a Markdown file.
+
+help.py: HelpDocument, which parses a Markdown file into headings and paragraphs.
 
 main_menu.py: MainMenu, the menu games start on, with built-in Learn game sounds, About, Settings and Quit kept last. App.run warns when a game starts on anything else.
 
@@ -180,7 +184,7 @@ ui bus sounds are never captioned, and screens that override announce must accep
 
 ## Not built yet
 
-HelpReader, Console, F1 and F3, the Recorder, and output device and microphone selection. See the roadmap in the design doc.
+Console, F1 and F3, the Recorder, and output device and microphone selection. See the roadmap in the design doc.
 
 ## Continuous testing
 
