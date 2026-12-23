@@ -438,3 +438,110 @@ def test_test_screen_reader_without_one_says_so(tmp_path):
         assert game.speaker.last == NO_SCREEN_READER
     finally:
         game.shutdown()
+
+
+# ---------- own_voice: the game's own voice in screen reader mode ----------
+
+
+def screen_reader_on():
+    switch, engine, reader, _ = make_switch()
+    switch.set_screen_reader(True)
+    engine.hold_speech = True
+    reader.hold_speech = True
+    return switch, engine, reader
+
+
+def test_own_voice_uses_the_engine_with_the_reader_on():
+    switch, engine, reader = screen_reader_on()
+    switch.speak("Read along", own_voice=True)
+    assert engine.speaking
+    assert not reader.speaking
+
+
+def test_own_voice_goes_back_to_the_reader_when_done():
+    switch, engine, _ = screen_reader_on()
+    switch.speak("Read along", own_voice=True)
+    engine.speaking = False
+    switch.update()
+    assert not switch._borrowed
+
+
+def test_own_voice_lines_in_a_row_all_use_the_engine():
+    switch, engine, reader = screen_reader_on()
+    switch.speak("One", own_voice=True)
+    switch.speak("Two", interrupt=False, own_voice=True)
+    engine.speaking = False
+    switch.update()
+    assert switch.history[-1] == "Two"
+    assert engine.speaking
+    assert not reader.speaking
+
+
+def test_plain_speech_after_own_voice_uses_the_reader():
+    switch, engine, reader = screen_reader_on()
+    switch.speak("One", own_voice=True)
+    switch.speak("Plain", interrupt=False)
+    engine.speaking = False
+    switch.update()
+    assert reader.speaking
+
+
+def test_interrupting_own_voice_stops_the_engine():
+    switch, engine, reader = screen_reader_on()
+    switch.speak("Read along", own_voice=True)
+    switch.speak("Focus moved")
+    assert not engine.speaking
+    assert reader.speaking
+    assert switch.live is reader
+
+
+def test_control_stops_own_voice():
+    switch, engine, reader = screen_reader_on()
+    switch.speak("Read along", own_voice=True)
+    switch.skip()
+    assert not engine.speaking
+    assert switch.live is reader
+
+
+def test_own_voice_with_the_reader_off_just_uses_the_engine():
+    switch, engine, _, _ = make_switch()
+    engine.hold_speech = True
+    switch.speak("Hi", own_voice=True)
+    assert engine.speaking
+    assert switch._borrowed is None
+
+
+def test_plain_speakers_accept_own_voice():
+    speaker = RecordingSpeaker()
+    speaker.speak("Hi", own_voice=True)
+    assert speaker.history == ["Hi"]
+
+
+def test_help_reading_uses_the_engine_in_screen_reader_mode(switch_app):
+    from soundstage_games import Block, HelpReader
+
+    game, switch, reader = switch_app
+    game.soundstage_settings.get(USE_SCREEN_READER).set_value(True)
+    window = HelpReader("Help", [Block("One. Two. Three.")])
+    game.push(window)
+    switch.engine.hold_speech = True
+    reader.hold_speech = True
+    game.press("space")
+    assert switch.engine.speaking
+    assert not reader.speaking
+    switch.engine.speaking = False
+    switch.update()
+    assert window.reader.position == 1
+    assert switch.engine.speaking
+
+
+def test_help_arrows_still_use_the_screen_reader(switch_app):
+    from soundstage_games import Block, HelpReader
+
+    game, switch, reader = switch_app
+    game.soundstage_settings.get(USE_SCREEN_READER).set_value(True)
+    game.push(HelpReader("Help", [Block("One. Two.")]))
+    reader.hold_speech = True
+    game.press("down")
+    assert reader.speaking
+    assert switch.history[-1] == "Two."

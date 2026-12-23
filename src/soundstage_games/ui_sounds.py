@@ -328,6 +328,35 @@ def console_submit(synth: Synth, seed: int) -> np.ndarray:
     return finish(synth, wave, 0.35)
 
 
+# ---------- reading ----------
+
+
+def reader_start(synth: Synth, seed: int) -> np.ndarray:
+    """
+    Space starting to read everything in a help window: two soft bells
+    climbing a whole octave, like a voice taking a breath to begin.
+    """
+
+    total = 0.3
+    low = synth.bell(BASE, 0.18, decay=18, brightness=0.2)
+    high = synth.bell(OCTAVE, 0.2, decay=16, brightness=0.2)
+    wave = synth.place(low, 0, total) + synth.place(high, 0.09, total) * 0.9
+    return finish(synth, wave, 0.35)
+
+
+def reader_stop(synth: Synth, seed: int) -> np.ndarray:
+    """
+    Space stopping the reading: the start bells the other way round,
+    falling an octave, like closing the book.
+    """
+
+    total = 0.3
+    high = synth.bell(OCTAVE, 0.18, decay=18, brightness=0.2)
+    low = synth.bell(BASE, 0.2, decay=16, brightness=0.2)
+    wave = synth.place(high, 0, total) + synth.place(low, 0.09, total) * 0.9
+    return finish(synth, wave, 0.35)
+
+
 # ---------- problems ----------
 
 
@@ -558,6 +587,18 @@ def register_ui_sounds(sounds: SoundRegistry) -> None:
         console_submit,
         "Entered",
         "A click and a small bell when you press Enter in the console.",
+    )
+    add(
+        "ui.reader.start",
+        reader_start,
+        "Reading starts",
+        "Two soft bells climbing an octave when Space starts reading help.",
+    )
+    add(
+        "ui.reader.stop",
+        reader_stop,
+        "Reading stops",
+        "Two soft bells falling an octave when Space stops reading help.",
     )
     add(
         "ui.edge",

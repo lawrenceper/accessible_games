@@ -30,6 +30,8 @@ EXPECTED = [
     "ui.text.password",
     "ui.text.backspace",
     "ui.console.submit",
+    "ui.reader.start",
+    "ui.reader.stop",
     "ui.edge",
     "ui.error",
     "ui.nothing",
@@ -187,4 +189,4 @@ def test_ui_sounds_demo_names_a_bell_without_a_caption(app):
     app.start()
     app.push(UISoundsScreen())
     app.press("end")
-    assert app.speaker.last.startswith("ui.volume.music, twenty-six of")
+    assert app.speaker.last.startswith("ui.volume.music, twenty-eight of")

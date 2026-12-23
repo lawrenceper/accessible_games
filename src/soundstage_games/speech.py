@@ -116,6 +116,8 @@ class Message:
         created: When it was asked for, in seconds.
         max_age: Seconds it may wait before it's dropped, or None.
         order: A counter, so older messages go first within a priority.
+        own_voice: Whether to say it in the game's own voice even while
+            the screen reader is in use.
     """
 
     text: SpeechText
@@ -124,6 +126,7 @@ class Message:
     created: float
     max_age: float | None
     order: int
+    own_voice: bool = False
 
     def is_stale(self, now: float) -> bool:
         """
@@ -182,6 +185,7 @@ class Speaker:
         priority: int = NORMAL,
         replace: bool = False,
         max_age: float | None = None,
+        own_voice: bool = False,
     ) -> None:
         """
         Say some text.
@@ -207,6 +211,10 @@ class Speaker:
                 it has the same key, since this is fresher news.
             max_age: Seconds it may wait before it's dropped as stale,
                 or None to wait as long as it takes.
+            own_voice: Whether to say it in the game's own voice even
+                while the Use screen reader setting is on, like the help
+                window's continuous reading, which needs to know when
+                each sentence ends.
         """
 
         if not callable(text):
@@ -224,7 +232,15 @@ class Speaker:
                 self.current = None
 
         self.waiting.append(
-            Message(text, key, priority, self._clock(), max_age, next(self._order))
+            Message(
+                text,
+                key,
+                priority,
+                self._clock(),
+                max_age,
+                next(self._order),
+                own_voice,
+            )
         )
         self._feed()
 
@@ -446,6 +462,7 @@ class Speaker:
             if self.muted:
                 continue
             self.current = message
+            self._choose_voice(message)
             self._say(text)
             if self.is_speaking:
                 return
@@ -475,6 +492,15 @@ class Speaker:
         return str(text).strip() if text is not None else ""
 
     # ---------- for backends to fill in ----------
+
+    def _choose_voice(self, message: Message) -> None:
+        """
+        Pick which voice says a message, just before it's spoken. Only
+        ScreenReaderSwitch has a choice, so this does nothing.
+
+        Args:
+            message: The message about to be spoken.
+        """
 
     def _say(self, text: str) -> None:
         """
@@ -744,6 +770,19 @@ class ScreenReaderSwitch(Speaker):
         """
 
         self.live._say(text)
+
+    def _choose_voice(self, message: Message) -> None:
+        """
+        Borrow the engine for a message that asks for the game's own
+        voice, while the screen reader is in use. It's given back once
+        the sentence finishes, like the Test system voice button.
+
+        Args:
+            message: The message about to be spoken.
+        """
+
+        if message.own_voice and self.live is not self.engine:
+            self._borrowed = self.engine
 
     def _stop(self) -> None:
         """Stop the live Speaker, and give back a borrowed one."""

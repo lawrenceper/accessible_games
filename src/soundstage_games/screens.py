@@ -86,6 +86,7 @@ class Screen:
         priority: int = NORMAL,
         replace: bool = False,
         max_age: float | None = None,
+        own_voice: bool = False,
     ) -> None:
         """
         A shortcut for speaking through the app's Speaker (see
@@ -98,6 +99,8 @@ class Screen:
             priority: LOW, NORMAL, HIGH or URGENT.
             replace: Whether to cut off speech with the same key.
             max_age: Seconds it may wait before it's dropped, or None.
+            own_voice: Whether to use the game's own voice even while
+                the screen reader is in use.
         """
         self.app.speaker.speak(
             text,
@@ -106,6 +109,7 @@ class Screen:
             priority=priority,
             replace=replace,
             max_age=max_age,
+            own_voice=own_voice,
         )
 
     def announce(self, prefix: str = "") -> None:

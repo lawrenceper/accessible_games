@@ -51,6 +51,7 @@ from .mixer import Handle, Mixer
 from .mono_assist import MonoAssist, NamedSource
 from .number import Number
 from .positional import Listener, PositionalSound
+from .reader import Block, HelpReader, Line, TextReader
 from .screens import Screen, joined
 from .settings import (
     BoolSetting,
@@ -78,6 +79,7 @@ __all__ = [
     "AccessibleObject",
     "Ambience",
     "App",
+    "Block",
     "BoolSetting",
     "Button",
     "Checkbox",
@@ -91,8 +93,10 @@ __all__ = [
     "GameArea",
     "Group",
     "Handle",
+    "HelpReader",
     "KeyEvent",
     "License",
+    "Line",
     "ListSetting",
     "Listener",
     "MainMenu",
@@ -118,6 +122,7 @@ __all__ = [
     "Submenu",
     "Synth",
     "TextBox",
+    "TextReader",
     "Timer",
     "joined",
     "register_ambiences",
