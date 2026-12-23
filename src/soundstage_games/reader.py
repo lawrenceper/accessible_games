@@ -555,7 +555,9 @@ class HelpReader(Screen):
             self.speak(joined(self.title, "Blank"))
             return
         section = reader.section()
-        line_number = f"Line {Number(reader.position + 1)} of {Number(len(reader.lines))}"
+        line_number = (
+            f"Line {Number(reader.position + 1)} of {Number(len(reader.lines))}"
+        )
         self.speak(joined(self.title, section.text if section else "", line_number))
 
     def handle_key(self, event: KeyEvent) -> bool:

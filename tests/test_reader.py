@@ -68,7 +68,10 @@ def test_split_keeps_quote_with_lowercase_follow_on():
 
 
 def test_split_keeps_closing_quote_with_its_sentence():
-    assert split_sentences('He said "go." Then left.') == ['He said "go."', "Then left."]
+    assert split_sentences('He said "go." Then left.') == [
+        'He said "go."',
+        "Then left.",
+    ]
 
 
 def test_split_blank_text_gives_nothing():
@@ -81,7 +84,9 @@ def test_lines_keep_headings_whole_and_number_paragraphs():
 
 
 def test_lines_skip_blank_blocks():
-    assert lines_from_blocks([Block(""), Block("  ", 2), Block("Hi.")]) == [Line("Hi.", 2)]
+    assert lines_from_blocks([Block(""), Block("  ", 2), Block("Hi.")]) == [
+        Line("Hi.", 2)
+    ]
 
 
 def test_heading_spoken_text_first():
@@ -364,7 +369,9 @@ def write(tmp_path, text, name="help.md"):
 
 
 def test_from_file_reads_headings_and_paragraphs(app, menu, tmp_path):
-    path = write(tmp_path, "# Rules\n\nWin the game. Have fun.\n\n## More\n\nThe end.\n")
+    path = write(
+        tmp_path, "# Rules\n\nWin the game. Have fun.\n\n## More\n\nThe end.\n"
+    )
     app.push(HelpReader.from_file("Rules", path))
     spoken = [line.spoken for line in app.top.reader.lines]
     assert spoken == [

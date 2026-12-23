@@ -56,11 +56,7 @@ class HelpDocument:
         Raises:
             ValueError: If the path is not an existing .md file.
         """
-        if (
-            path.is_file()
-            and path.exists()
-            and path.suffix.lower() == ".md"
-        ):
+        if path.is_file() and path.exists() and path.suffix.lower() == ".md":
             self.path = path
             self.content = self.parse_file()
         else:
